@@ -18,10 +18,7 @@
     let html=await response.text();
     const naoyaEnhancements=`
 CATALOG.special.push(make('key','Key','🔑',4200,680,80,20,4,24));
-// Mantra: very fast, with strong knockback and stun attacks.
-if(!CATALOG.special.some(item=>item.id==='mantra')){
-  CATALOG.special.push(make('mantra','Mantra','🌀',700,38,58,6,26,15));
-}
+if(!CATALOG.special.some(item=>item.id==='mantra')) CATALOG.special.push(make('mantra','Mantra','🌀',700,38,58,6,26,15));
 const attackBeforeMantra=attack;
 attack=function(unit,target){
   if(unit.id!=='mantra') return attackBeforeMantra(unit,target);
@@ -32,6 +29,80 @@ attack=function(unit,target){
   target.x=Math.max(target.size+12,Math.min(W-target.size-12,target.x+dx/distance*78));
   target.y=Math.max(target.size+12,Math.min(H-target.size-12,target.y+dy/distance*78));
   spawnParticles(target.x,target.y,'#8b5cf6',22,6,28);
+};
+// Restore the JJK fighters to a dedicated palette tab while leaving Mantra in Special.
+const jjkIds=new Set(['naoya-zenin','gojo','sukuna']);
+const jjkFighters=[];
+for(const category of Object.values(CATALOG)){
+  if(!Array.isArray(category)) continue;
+  for(let i=category.length-1;i>=0;i--){
+    if(jjkIds.has(category[i].id)) jjkFighters.unshift(...category.splice(i,1));
+  }
+}
+const choso=make('choso','Choso','🩸',1600,110,9999,.8,180,16);
+choso.projectileLabel='Piercing Blood';
+jjkFighters.push(choso);
+CATALOG.jjk=jjkFighters;
+const jjkTab=document.createElement('button');
+jjkTab.type='button';jjkTab.className='tab';jjkTab.dataset.cat='jjk';jjkTab.textContent='JJK';
+const specialTab=document.querySelector('.tab[data-cat="special"]');
+(specialTab||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',jjkTab);
+jjkTab.addEventListener('click',()=>{
+  currentCat='jjk';
+  document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===jjkTab));
+  renderPalette();
+});
+const attackBeforeChoso=attack;
+attack=function(unit,target){if(unit.id==='choso')return;return attackBeforeChoso(unit,target);};
+function chosoBeamEnd(unit,target){
+  let dx=target?target.x-unit.x:(unit.facing||1),dy=target?target.y-unit.y:0;
+  const length=Math.max(1,Math.hypot(dx,dy));dx/=length;dy/=length;
+  const edgeX=dx>0?(W-unit.x)/dx:dx<0?-unit.x/dx:Infinity;
+  const edgeY=dy>0?(H-unit.y)/dy:dy<0?-unit.y/dy:Infinity;
+  const distance=Math.max(0,Math.min(edgeX,edgeY));
+  return{x:unit.x+dx*distance,y:unit.y+dy*distance};
+}
+function chosoDistanceToBeam(px,py,x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
+  const t=length2?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/length2)):0;
+  return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
+}
+const stepBeforeChoso=step;
+step=function(){
+  if(running) for(const unit of units){
+    if(unit.id!=='choso'||unit.hp<=0) continue;
+    unit.chosoCooldown=(unit.chosoCooldown??75)-1;
+    if(unit.chosoBeamFrames>0) unit.chosoBeamFrames--;
+    if(unit.chosoCooldown<=0){
+      const target=nearest(units,unit.x,unit.y,other=>other.team!==unit.team&&other.hp>0);
+      const end=chosoBeamEnd(unit,target);
+      unit.chosoBeam={x1:unit.x,y1:unit.y,x2:end.x,y2:end.y};
+      unit.chosoBeamFrames=12;
+      unit.chosoCooldown=180;
+      for(const enemy of units){
+        if(enemy.team===unit.team||enemy.hp<=0) continue;
+        if(chosoDistanceToBeam(enemy.x,enemy.y,unit.x,unit.y,end.x,end.y)<=enemy.size+8){
+          enemy.hp=Math.max(0,enemy.hp-110);
+          spawnParticles(enemy.x,enemy.y,'#b91c1c',12,4,20);
+        }
+      }
+      spawnParticles(unit.x,unit.y,'#dc2626',10,3,18);
+    }
+  }
+  stepBeforeChoso();
+};
+const renderBeforeChoso=render;
+render=function(){
+  renderBeforeChoso();
+  for(const unit of units){
+    if(unit.id!=='choso'||unit.hp<=0||unit.chosoBeamFrames<=0||!unit.chosoBeam) continue;
+    const beam=unit.chosoBeam;
+    ctx.save();ctx.globalAlpha=Math.min(1,unit.chosoBeamFrames/4+.35);
+    ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+    ctx.strokeStyle='#7f1d1d';ctx.lineWidth=12;ctx.lineCap='round';ctx.shadowColor='#ef4444';ctx.shadowBlur=20;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+    ctx.strokeStyle='#fecaca';ctx.lineWidth=4;ctx.shadowBlur=8;ctx.stroke();ctx.restore();
+  }
 };
 const stepWithNaoyaEnhancements=step;
 step=function(){
@@ -56,13 +127,11 @@ step=function(){
       if(timer<=1) unit.naoyaHitCooldowns.delete(enemy);
       else unit.naoyaHitCooldowns.set(enemy,timer-1);
     }
-    if(unit.naoyaFrenzyFrames>0){
-      unit.naoyaFrenzyFrames--;
-    }else{
+    if(unit.naoyaFrenzyFrames>0) unit.naoyaFrenzyFrames--;
+    else{
       unit.naoyaFrenzyCooldown=(unit.naoyaFrenzyCooldown??1800)-1;
       if(unit.naoyaFrenzyCooldown<=0){
-        unit.naoyaFrenzyFrames=180;
-        unit.naoyaFrenzyCooldown=1800;
+        unit.naoyaFrenzyFrames=180;unit.naoyaFrenzyCooldown=1800;
         unit.naoyaWaypoint={x:16+Math.random()*Math.max(1,W-32),y:16+Math.random()*Math.max(1,H-32)};
         spawnParticles(unit.x,unit.y,'#38bdf8',36,8,36);
       }
@@ -102,8 +171,7 @@ step=function(){
       }
     }
     if(wasFrenzy||unit.naoyaDashPhase==='out'){
-      unit.naoyaTrail=unit.naoyaTrail||[];
-      unit.naoyaTrail.push({x:unit.x,y:unit.y});
+      unit.naoyaTrail=unit.naoyaTrail||[];unit.naoyaTrail.push({x:unit.x,y:unit.y});
       if(unit.naoyaTrail.length>24) unit.naoyaTrail.shift();
     }
   }
@@ -125,9 +193,7 @@ fire=function(unit,target){
   const projectile=projectiles[previousCount];
   if(!projectile) return;
   const label=unit.nextShotLabel||projectile.label||projectileNameByType[unit.proj]||unit.projectileLabel||unit.name||'Shot';
-  projectile.label=String(label).slice(0,28);
-  projectile.labelColor=projectile.color||'#374151';
-  projectile.trail=[];
+  projectile.label=String(label).slice(0,28);projectile.labelColor=projectile.color||'#374151';projectile.trail=[];
 };
 const stepWithProjectileTrails=step;
 step=function(){
@@ -147,15 +213,13 @@ render=function(){
   renderWithProjectileLabels();
   for(const projectile of projectiles){
     if(!Number.isFinite(projectile.x)||!Number.isFinite(projectile.y)) continue;
-    const lift=projectile.z||0;
-    const color=projectile.labelColor||projectile.color||'#4b5563';
-    ctx.save();
-    const trail=projectile.trail||[];
+    const lift=projectile.z||0,color=projectile.labelColor||projectile.color||'#4b5563';
+    ctx.save();const trail=projectile.trail||[];
     if(trail.length>1){
       ctx.beginPath();
       for(let i=0;i<trail.length;i++){
         const point=trail[i],py=point.y-(point.z||lift);
-        if(i===0) ctx.moveTo(point.x,py); else ctx.lineTo(point.x,py);
+        if(i===0) ctx.moveTo(point.x,py);else ctx.lineTo(point.x,py);
       }
       ctx.globalAlpha=.3;ctx.strokeStyle=color;ctx.lineWidth=4;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
     }
@@ -167,17 +231,14 @@ render=function(){
     ctx.fillStyle='rgba(255,255,255,.97)';ctx.strokeStyle=color;ctx.lineWidth=1.5;
     ctx.beginPath();ctx.rect(labelX-width/2,labelY-height/2,width,height);ctx.fill();ctx.stroke();
     ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
-    ctx.fillStyle='#111827';ctx.fillText(text,labelX,labelY,width-8);
-    ctx.restore();
+    ctx.fillStyle='#111827';ctx.fillText(text,labelX,labelY,width-8);ctx.restore();
   }
 };
 `;
     const insertion=html.lastIndexOf('\n`;');
     if(insertion<0) throw new Error('Game extension point unavailable');
     html=html.slice(0,insertion)+'\n'+naoyaEnhancements+html.slice(insertion);
-    document.open();
-    document.write(html);
-    document.close();
+    document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
     document.getElementById('load-error').hidden=false;
