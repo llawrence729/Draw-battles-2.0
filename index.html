@@ -20,11 +20,37 @@
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
     const evolvedNadaFix=`
+// Keep the Special and JJK category tabs available after the game source loads.
+if(!Array.isArray(CATALOG.special)) CATALOG.special=[];
+if(!Array.isArray(CATALOG.jjk)) CATALOG.jjk=[];
+function ensureCategoryTab(category,label,afterCategory){
+  let tab=document.querySelector('.tab[data-cat="'+category+'"]');
+  if(!tab){
+    tab=document.createElement('button');
+    tab.type='button';
+    tab.className='tab';
+    tab.dataset.cat=category;
+    tab.textContent=label;
+    const anchor=document.querySelector('.tab[data-cat="'+afterCategory+'"]');
+    (anchor||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',tab);
+  }
+  tab.hidden=false;
+  tab.style.removeProperty('display');
+  if(tab.dataset.categoryHandler!=='ready'){
+    tab.dataset.categoryHandler='ready';
+    tab.addEventListener('click',()=>{
+      currentCat=category;
+      document.querySelectorAll('.tab').forEach(item=>item.classList.toggle('active',item===tab));
+      renderPalette();
+    });
+  }
+}
+ensureCategoryTab('special','Special','mythical');
+ensureCategoryTab('jjk','JJK','special');
 // Make Ryu fire twice as often by halving his attack cooldown.
-const ryuUnit=CATALOG.jjk&&CATALOG.jjk.find(unit=>unit.id==='ryu');
+const ryuUnit=CATALOG.jjk.find(unit=>unit.id==='ryu');
 if(ryuUnit) ryuUnit.cd=Math.max(1,Math.floor((ryuUnit.cd||70)/2));
 // Evolved Nada: extremely strong melee fighter that steadily weakens over time.
-if(!CATALOG.jjk) CATALOG.jjk=[];
 const evolvedNada=CATALOG.jjk.find(unit=>unit.id==='nada-evolved'||unit.id==='evolved-nada'||unit.id==='nada-evo');
 if(evolvedNada){
   evolvedNada.range=30;
