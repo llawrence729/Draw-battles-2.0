@@ -23,6 +23,8 @@
 // Ryu's Granite Blast fires three quick, smaller bursts, followed by one heavy burst.
 if(!CATALOG.jjk) CATALOG.jjk=[];
 if(!CATALOG.jjk.some(unit=>unit.id==='ryu')) CATALOG.jjk.push(make('ryu','Ryu','💥',22000,850,9999,.45,70,27));
+const ryuUnit=CATALOG.jjk.find(unit=>unit.id==='ryu');
+if(ryuUnit) ryuUnit.cd=Math.max(1,Math.floor((ryuUnit.cd||70)/2));
 if(!document.querySelector('.tab[data-cat="jjk"]')){
   const ryuTab=document.createElement('button');
   ryuTab.type='button';ryuTab.className='tab';ryuTab.dataset.cat='jjk';ryuTab.textContent='JJK';
