@@ -30,7 +30,6 @@ attack=function(unit,target){
   target.y=Math.max(target.size+12,Math.min(H-target.size-12,target.y+dy/distance*78));
   spawnParticles(target.x,target.y,'#8b5cf6',22,6,28);
 };
-// Keep JJK fighters in their own palette tab while Mantra stays in Special.
 const jjkIds=new Set(['naoya-zenin','gojo','sukuna']);
 const jjkFighters=[];
 for(const category of Object.values(CATALOG)){
@@ -42,7 +41,7 @@ for(const category of Object.values(CATALOG)){
 const choso=make('choso','Choso','🩸',1600,110,9999,.8,180,16);
 choso.projectileLabel='Piercing Blood';
 jjkFighters.push(choso);
-const ryu=make('ryu','Ryu','💥',42000,850,9999,.45,70,27);
+const ryu=make('ryu','Ryu','💥',22000,850,9999,.45,70,27);
 jjkFighters.push(ryu);
 CATALOG.jjk=jjkFighters;
 const jjkTab=document.createElement('button');
@@ -236,7 +235,6 @@ render=function(){
     ctx.fillStyle='#111827';ctx.fillText(text,labelX,labelY,width-8);ctx.restore();
   }
 };
-// Ryu regenerates slowly and fires three narrow full-screen beams, then one broad blast.
 const attackBeforeRyu=attack;
 attack=function(unit,target){if(unit.id==='ryu')return;return attackBeforeRyu(unit,target);};
 function ryuRayEnd(unit,angle){
@@ -270,7 +268,6 @@ step=function(){
   if(!running)return;
   for(const unit of units){
     if(unit.id!=='ryu'||unit.hp<=0)continue;
-    // Slow regeneration: restore 1% of max health every 120 frames.
     unit.ryuRegenTimer=(unit.ryuRegenTimer||0)+1;
     if(unit.ryuRegenTimer>=120){
       unit.ryuRegenTimer=0;
