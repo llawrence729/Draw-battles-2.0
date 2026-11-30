@@ -11,7 +11,7 @@
 <p id="load-error" hidden>Battle Draw could not be loaded. Please check your internet connection and reload.</p>
 <script>
 (async()=>{
-  const loaderUrl='https://raw.githubusercontent.com/llawrence729/Draw-battles-2.0/00df87d45fb73c7f63b6810b4606aba2a02e3123/index.html';
+  const loaderUrl='https://raw.githubusercontent.com/llawrence729/Draw-battles-2.0/333e417318cfb496c78b8a195386a8f00195a209/index.html';
   try{
     const response=await fetch(loaderUrl);
     if(!response.ok) throw new Error('Current game source unavailable');
@@ -19,35 +19,65 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const visualFix=`
-// Keep Ryu's Granite Blast visuals prominent and visible long enough to read.
-const originalRyuBeamFireVisibilityFix=fireRyuBeam;
-fireRyuBeam=function(...args){
-  originalRyuBeamFireVisibilityFix(...args);
-  const unit=args[0];
-  const beam=unit.ryuBeams&&unit.ryuBeams[unit.ryuBeams.length-1];
-  if(beam) beam.frames=36;
-};
-const originalRyuRenderVisibilityFix=render;
-render=function(){
-  originalRyuRenderVisibilityFix();
-  for(const unit of units){
-    if(unit.id!=='ryu'||!unit.ryuBeams)continue;
-    for(const beam of unit.ryuBeams){
-      if(beam.frames<=0)continue;
-      ctx.save();
-      ctx.globalAlpha=Math.min(1,beam.frames/8);
-      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle='#ff6a00';ctx.lineWidth=beam.width+8;ctx.lineCap='round';
-      ctx.shadowColor='#ff3d00';ctx.shadowBlur=28;ctx.stroke();
-      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle='#fff7ed';ctx.lineWidth=Math.max(5,beam.width*.38);ctx.shadowBlur=12;ctx.stroke();
-      ctx.restore();
+    const ryuBeamImplementation=`
+// Ryu's Granite Blast: create, damage with, and visibly render a real beam.
+if(!CATALOG.jjk) CATALOG.jjk=[];
+if(!CATALOG.jjk.some(unit=>unit.id==='ryu')) CATALOG.jjk.push(make('ryu','Ryu','💥',22000,850,9999,.45,70,27));
+if(!document.querySelector('.tab[data-cat="jjk"]')){
+  const ryuTab=document.createElement('button');
+  ryuTab.type='button';ryuTab.className='tab';ryuTab.dataset.cat='jjk';ryuTab.textContent='JJK';
+  const mythicalTab=document.querySelector('.tab[data-cat="mythical"]');
+  (mythicalTab||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',ryuTab);
+  ryuTab.addEventListener('click',()=>{
+    currentCat='jjk';
+    document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===ryuTab));
+    renderPalette();
+  });
+}
+const attackBeforeRyuBeamImplementation=attack;
+attack=function(unit,target){
+  if(unit.id!=='ryu') return attackBeforeRyuBeamImplementation(unit,target);
+  unit.facing=target.x>=unit.x?1:-1;
+  const x1=unit.x,y1=unit.y,x2=target.x,y2=target.y;
+  unit.ryuBeam={x1,y1,x2,y2,width:18};
+  unit.ryuBeamFrames=24;
+  const dx=x2-x1,dy=y2-y1,lengthSquared=dx*dx+dy*dy;
+  for(const enemy of units){
+    if(enemy.team===unit.team||enemy.hp<=0) continue;
+    const t=lengthSquared?Math.max(0,Math.min(1,((enemy.x-x1)*dx+(enemy.y-y1)*dy)/lengthSquared)):0;
+    const distance=Math.hypot(enemy.x-(x1+t*dx),enemy.y-(y1+t*dy));
+    if(distance<=enemy.size+unit.ryuBeam.width){
+      enemy.hp=Math.max(0,enemy.hp-unit.dmg);
+      spawnParticles(enemy.x,enemy.y,'#ff6a00',16,5,24);
     }
+  }
+  spawnParticles(x1,y1,'#ffb347',12,4,18);
+};
+const stepBeforeRyuBeamImplementation=step;
+step=function(){
+  if(running) for(const unit of units){
+    if(unit.id==='ryu'&&unit.ryuBeamFrames>0) unit.ryuBeamFrames--;
+  }
+  stepBeforeRyuBeamImplementation();
+};
+const renderBeforeRyuBeamImplementation=render;
+render=function(){
+  renderBeforeRyuBeamImplementation();
+  for(const unit of units){
+    const beam=unit.ryuBeam;
+    if(unit.id!=='ryu'||!beam||unit.ryuBeamFrames<=0) continue;
+    ctx.save();
+    ctx.globalAlpha=Math.min(1,unit.ryuBeamFrames/8);
+    ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+    ctx.strokeStyle='#ff5a00';ctx.lineWidth=beam.width+14;ctx.lineCap='round';
+    ctx.shadowColor='#ff3d00';ctx.shadowBlur=30;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+    ctx.strokeStyle='#fff7d6';ctx.lineWidth=7;ctx.shadowColor='#fff';ctx.shadowBlur=12;ctx.stroke();
+    ctx.restore();
   }
 };
 `;
-    html=html.slice(0,insertion)+visualFix+html.slice(insertion);
+    html=html.slice(0,insertion)+ryuBeamImplementation+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
