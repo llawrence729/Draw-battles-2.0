@@ -11,7 +11,7 @@
 <p id="load-error" hidden>Battle Draw could not be loaded. Please check your internet connection and reload.</p>
 <script>
 (async()=>{
-  const loaderUrl='https://raw.githubusercontent.com/llawrence729/Draw-battles-2.0/20dfa83edae864014279e5e96634a4e0bdab4b7b/index.html';
+  const loaderUrl='https://raw.githubusercontent.com/llawrence729/Draw-battles-2.0/333e417318cfb496c78b8a195386a8f00195a209/index.html';
   try{
     const response=await fetch(loaderUrl);
     if(!response.ok) throw new Error('Current game source unavailable');
@@ -19,76 +19,78 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const evolvedNadaFix=`
-// Keep the Special and JJK category tabs available after the game source loads.
-if(!Array.isArray(CATALOG.special)) CATALOG.special=[];
-if(!Array.isArray(CATALOG.jjk)) CATALOG.jjk=[];
-function ensureCategoryTab(category,label,afterCategory){
-  let tab=document.querySelector('.tab[data-cat="'+category+'"]');
-  if(!tab){
-    tab=document.createElement('button');
-    tab.type='button';
-    tab.className='tab';
-    tab.dataset.cat=category;
-    tab.textContent=label;
-    const anchor=document.querySelector('.tab[data-cat="'+afterCategory+'"]');
-    (anchor||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',tab);
-  }
-  tab.hidden=false;
-  tab.style.removeProperty('display');
-  if(tab.dataset.categoryHandler!=='ready'){
-    tab.dataset.categoryHandler='ready';
-    tab.addEventListener('click',()=>{
-      currentCat=category;
-      document.querySelectorAll('.tab').forEach(item=>item.classList.toggle('active',item===tab));
-      renderPalette();
-    });
-  }
+    const ryuBurstImplementation=`
+// Ryu's Granite Blast fires three quick, smaller bursts, followed by one heavy burst.
+if(!CATALOG.jjk) CATALOG.jjk=[];
+if(!CATALOG.jjk.some(unit=>unit.id==='ryu')) CATALOG.jjk.push(make('ryu','Ryu','💥',22000,850,9999,.45,70,27));
+if(!document.querySelector('.tab[data-cat="jjk"]')){
+  const ryuTab=document.createElement('button');
+  ryuTab.type='button';ryuTab.className='tab';ryuTab.dataset.cat='jjk';ryuTab.textContent='JJK';
+  const mythicalTab=document.querySelector('.tab[data-cat="mythical"]');
+  (mythicalTab||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',ryuTab);
+  ryuTab.addEventListener('click',()=>{
+    currentCat='jjk';
+    document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===ryuTab));
+    renderPalette();
+  });
 }
-ensureCategoryTab('special','Special','mythical');
-ensureCategoryTab('jjk','JJK','special');
-// Make Ryu fire twice as often by halving his attack cooldown.
-const ryuUnit=CATALOG.jjk.find(unit=>unit.id==='ryu');
-if(ryuUnit) ryuUnit.cd=Math.max(1,Math.floor((ryuUnit.cd||70)/2));
-// Evolved Nada: extremely strong melee fighter that steadily weakens over time.
-const evolvedNada=CATALOG.jjk.find(unit=>unit.id==='nada-evolved'||unit.id==='evolved-nada'||unit.id==='nada-evo');
-if(evolvedNada){
-  evolvedNada.range=30;
-  evolvedNada.speed=Math.max(evolvedNada.speed||1,2.6);
-  evolvedNada.cd=Math.min(evolvedNada.cd||30,18);
-  evolvedNada.proj=undefined;
-  evolvedNada.projectileLabel=undefined;
-}
-const attackBeforeEvolvedNada=attack;
+const attackBeforeRyuBursts=attack;
 attack=function(unit,target){
-  if(unit.id==='nada-evolved'||unit.id==='evolved-nada'||unit.id==='nada-evo'){
-    unit.facing=target.x>=unit.x?1:-1;
-    const timeFactor=unit.nadaAgeStarted?Math.max(.12,1-(animTick-unit.nadaAgeStarted)/2400):1;
-    const damage=Math.max(8,unit.dmg*timeFactor);
-    target.hp=Math.max(0,target.hp-damage);
-    target.x=Math.max(target.size+12,Math.min(W-target.size-12,target.x+unit.facing*(18*timeFactor)));
-    spawnParticles(target.x,target.y,'#f59e0b',12,4,20);
-    return;
-  }
-  return attackBeforeEvolvedNada(unit,target);
-};
-const stepBeforeEvolvedNada=step;
-step=function(){
-  if(running) for(const unit of units){
-    if(unit.id==='nada-evolved'||unit.id==='evolved-nada'||unit.id==='nada-evo'){
-      unit.nadaAgeStarted=unit.nadaAgeStarted||animTick;
-      const elapsed=animTick-unit.nadaAgeStarted;
-      unit.nadaPower=Math.max(.12,1-elapsed/2400);
-      unit.range=30;
-      unit.proj=undefined;
-      unit.projectileLabel=undefined;
-      unit.dmg=unit.nadaBaseDamage||(unit.nadaBaseDamage=unit.dmg);
+  if(unit.id!=='ryu') return attackBeforeRyuBursts(unit,target);
+  unit.facing=target.x>=unit.x?1:-1;
+  const burstIndex=(unit.ryuBurstIndex||0)%4;
+  unit.ryuBurstIndex=burstIndex+1;
+  const isHeavy=burstIndex===3;
+  const beam={
+    x1:unit.x,y1:unit.y,x2:target.x,y2:target.y,
+    width:isHeavy?34:9,
+    frames:isHeavy?38:16,
+    damage:unit.dmg*(isHeavy?2.4:.38),
+    heavy:isHeavy
+  };
+  unit.ryuBeams=unit.ryuBeams||[];
+  unit.ryuBeams.push(beam);
+  const dx=beam.x2-beam.x1,dy=beam.y2-beam.y1,lengthSquared=dx*dx+dy*dy;
+  for(const enemy of units){
+    if(enemy.team===unit.team||enemy.hp<=0) continue;
+    const t=lengthSquared?Math.max(0,Math.min(1,((enemy.x-beam.x1)*dx+(enemy.y-beam.y1)*dy)/lengthSquared)):0;
+    const distance=Math.hypot(enemy.x-(beam.x1+t*dx),enemy.y-(beam.y1+t*dy));
+    if(distance<=enemy.size+beam.width){
+      enemy.hp=Math.max(0,enemy.hp-beam.damage);
+      spawnParticles(enemy.x,enemy.y,isHeavy?'#fff1a8':'#ff8a24',isHeavy?28:12,isHeavy?7:4,isHeavy?32:20);
     }
   }
-  stepBeforeEvolvedNada();
+  spawnParticles(beam.x1,beam.y1,isHeavy?'#fff1a8':'#ffb347',isHeavy?22:9,isHeavy?6:3,isHeavy?28:16);
+};
+const stepBeforeRyuBursts=step;
+step=function(){
+  if(running) for(const unit of units){
+    if(unit.id!=='ryu'||!unit.ryuBeams) continue;
+    for(const beam of unit.ryuBeams) if(beam.frames>0) beam.frames--;
+    unit.ryuBeams=unit.ryuBeams.filter(beam=>beam.frames>0);
+  }
+  stepBeforeRyuBursts();
+};
+const renderBeforeRyuBursts=render;
+render=function(){
+  renderBeforeRyuBursts();
+  for(const unit of units){
+    if(unit.id!=='ryu'||!unit.ryuBeams) continue;
+    for(const beam of unit.ryuBeams){
+      if(beam.frames<=0) continue;
+      ctx.save();
+      ctx.globalAlpha=Math.min(1,beam.frames/(beam.heavy?12:6));
+      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+      ctx.strokeStyle=beam.heavy?'#ff4a00':'#ff8a24';ctx.lineWidth=beam.width+ (beam.heavy?18:7);ctx.lineCap='round';
+      ctx.shadowColor=beam.heavy?'#ff2d00':'#ff6a00';ctx.shadowBlur=beam.heavy?36:20;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+      ctx.strokeStyle=beam.heavy?'#fff7cf':'#fff0d6';ctx.lineWidth=beam.heavy?10:4;ctx.shadowColor='#fff';ctx.shadowBlur=beam.heavy?18:10;ctx.stroke();
+      ctx.restore();
+    }
+  }
 };
 `;
-    html=html.slice(0,insertion)+evolvedNadaFix+html.slice(insertion);
+    html=html.slice(0,insertion)+ryuBurstImplementation+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
