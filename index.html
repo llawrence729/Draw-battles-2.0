@@ -30,6 +30,31 @@ if(evolvedNada){
   evolvedNada.proj=undefined;
   evolvedNada.projectileLabel=undefined;
 }
+// Restore Special and JJK category tabs after the game source is loaded.
+if(!Array.isArray(CATALOG.special)) CATALOG.special=[];
+if(!Array.isArray(CATALOG.jjk)) CATALOG.jjk=[];
+function restoreCategoryTab(category,label,afterCategory){
+  let tab=document.querySelector('.tab[data-cat="'+category+'"]');
+  if(!tab){
+    tab=document.createElement('button');
+    tab.type='button';
+    tab.className='tab';
+    tab.dataset.cat=category;
+    tab.textContent=label;
+    const anchor=document.querySelector('.tab[data-cat="'+afterCategory+'"]');
+    (anchor||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',tab);
+  }
+  if(tab.dataset.restoreHandler!=='true'){
+    tab.dataset.restoreHandler='true';
+    tab.addEventListener('click',()=>{
+      currentCat=category;
+      document.querySelectorAll('.tab').forEach(item=>item.classList.toggle('active',item===tab));
+      renderPalette();
+    });
+  }
+}
+restoreCategoryTab('special','Special','mythical');
+restoreCategoryTab('jjk','JJK','special');
 const attackBeforeEvolvedNada=attack;
 attack=function(unit,target){
   if(unit.id==='nada-evolved'||unit.id==='evolved-nada'||unit.id==='nada-evo'){
