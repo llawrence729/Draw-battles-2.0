@@ -43,6 +43,9 @@ choso.projectileLabel='Piercing Blood';
 jjkFighters.push(choso);
 const ryu=make('ryu','Ryu','💥',22000,850,9999,.45,70,27);
 jjkFighters.push(ryu);
+const kai=make('kai','Kai','🏀',1800,120,9999,1,48,16,{proj:'basketball'});
+kai.projectileLabel='Basketball';
+jjkFighters.push(kai);
 CATALOG.jjk=jjkFighters;
 const jjkTab=document.createElement('button');
 jjkTab.type='button';jjkTab.className='tab';jjkTab.dataset.cat='jjk';jjkTab.textContent='JJK';
@@ -186,7 +189,7 @@ render=function(){
     ctx.strokeStyle='#38bdf8';ctx.lineWidth=4;ctx.shadowColor='#38bdf8';ctx.shadowBlur=22;ctx.stroke();ctx.restore();
   }
 };
-const projectileNameByType={bullet:'Bullet',arrow:'Arrow',grenade:'Grenade',shell:'Shell',mortar:'Mortar',fire:'Fireball',aplus:'A+',sukunaSlash:'Slash',sukunaFire:'Fuga',gojoBlue:'Blue',gojoRed:'Red'};
+const projectileNameByType={bullet:'Bullet',arrow:'Arrow',grenade:'Grenade',shell:'Shell',mortar:'Mortar',fire:'Fireball',aplus:'A+',sukunaSlash:'Slash',sukunaFire:'Fuga',gojoBlue:'Blue',gojoRed:'Red',basketball:'Basketball'};
 const fireWithProjectileLabels=fire;
 fire=function(unit,target){
   const previousCount=projectiles.length;
@@ -235,75 +238,30 @@ render=function(){
     ctx.fillStyle='#111827';ctx.fillText(text,labelX,labelY,width-8);ctx.restore();
   }
 };
-const attackBeforeRyu=attack;
-attack=function(unit,target){if(unit.id==='ryu')return;return attackBeforeRyu(unit,target);};
-function ryuRayEnd(unit,angle){
-  const dx=Math.cos(angle),dy=Math.sin(angle);
-  const edgeX=dx>0?(W-unit.x)/dx:dx<0?-unit.x/dx:Infinity;
-  const edgeY=dy>0?(H-unit.y)/dy:dy<0?-unit.y/dy:Infinity;
-  const distance=Math.max(0,Math.min(edgeX,edgeY));
-  return{x:unit.x+dx*distance,y:unit.y+dy*distance};
-}
-function ryuDistanceToSegment(px,py,x1,y1,x2,y2){
-  const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
-  const t=length2?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/length2)):0;
-  return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
-}
-function fireRyuBeam(unit,angle,width,damage,color,label){
-  const end=ryuRayEnd(unit,angle);
-  const beam={x1:unit.x,y1:unit.y,x2:end.x,y2:end.y,width,damage,color,label,frames:18};
-  unit.ryuBeams=unit.ryuBeams||[];unit.ryuBeams.push(beam);
-  for(const enemy of units){
-    if(enemy.team===unit.team||enemy.hp<=0)continue;
-    if(ryuDistanceToSegment(enemy.x,enemy.y,beam.x1,beam.y1,beam.x2,beam.y2)<=enemy.size+width/2){
-      enemy.hp=Math.max(0,enemy.hp-damage);
-      spawnParticles(enemy.x,enemy.y,color,14,5,24);
-    }
-  }
-  spawnParticles(unit.x,unit.y,color,12,4,20);
-}
-const stepBeforeRyu=step;
+projectileStats.basketball=[9,18,'#f97316',0,false];
+const stepWithKai=step;
 step=function(){
-  stepBeforeRyu();
+  stepWithKai();
   if(!running)return;
   for(const unit of units){
-    if(unit.id!=='ryu'||unit.hp<=0)continue;
-    unit.ryuRegenTimer=(unit.ryuRegenTimer||0)+1;
-    if(unit.ryuRegenTimer>=120){
-      unit.ryuRegenTimer=0;
-      unit.hp=Math.min(unit.maxHp,unit.hp+unit.maxHp*.01);
+    if(unit.id!=='kai'||unit.hp<=0)continue;
+    unit.kaiGrowthTimer=(unit.kaiGrowthTimer||0)+1;
+    if(unit.kaiGrowthTimer>=120){
+      unit.kaiGrowthTimer=0;
+      const hpGain=Math.min(unit.maxHp*.03,1200);
+      unit.maxHp=Math.min(60000,unit.maxHp+hpGain);
+      unit.hp=Math.min(unit.maxHp,unit.hp+hpGain*.5);
+      unit.dmg=Math.min(1800,unit.dmg*1.06);
     }
-    unit.ryuBeams=(unit.ryuBeams||[]).filter(beam=>--beam.frames>0);
-    unit.ryuAttackTimer=(unit.ryuAttackTimer??45)-1;
-    if(unit.ryuAttackTimer>0)continue;
-    const target=nearest(units,unit.x,unit.y,other=>other.team!==unit.team&&other.hp>0);
-    const aimAngle=target?Math.atan2(target.y-unit.y,target.x-unit.x):(unit.facing===-1?Math.PI:0);
-    const shot=unit.ryuShotCount||0;
-    if(shot<3){
-      fireRyuBeam(unit,aimAngle+(shot-1)*.055,12,260,'#f97316','Granite Blast');
-      unit.ryuShotCount=shot+1;
-      unit.ryuAttackTimer=9;
-    }else{
-      fireRyuBeam(unit,aimAngle,64,1800,'#fb923c','Maximum Granite Blast');
-      unit.ryuShotCount=0;
-      unit.ryuAttackTimer=150;
-    }
-  }
-};
-const renderBeforeRyu=render;
-render=function(){
-  renderBeforeRyu();
-  for(const unit of units){
-    if(unit.id!=='ryu'||!unit.ryuBeams)continue;
-    for(const beam of unit.ryuBeams){
-      const alpha=Math.min(1,beam.frames/5);
-      ctx.save();ctx.globalAlpha=alpha;ctx.lineCap='round';ctx.lineJoin='round';
-      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle=beam.color;ctx.lineWidth=beam.width;ctx.shadowColor=beam.color;ctx.shadowBlur=beam.width*.8;ctx.stroke();
-      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle='#fff7ed';ctx.lineWidth=Math.max(3,beam.width*.32);ctx.shadowBlur=8;ctx.stroke();
-      ctx.restore();
-    }
+    if(unit.paralyzed>0)continue;
+    const threat=nearest(units,unit.x,unit.y,other=>other.team!==unit.team&&other.hp>0);
+    if(!threat)continue;
+    let dx=unit.x-threat.x,dy=unit.y-threat.y,distance=Math.hypot(dx,dy);
+    if(distance<1){dx=unit.facing===-1?1:-1;dy=0;distance=1;}
+    const retreatSpeed=5.5+Math.min(3,(unit.dmg-120)/250);
+    unit.x=Math.max(unit.size+12,Math.min(W-unit.size-12,unit.x+dx/distance*retreatSpeed));
+    unit.y=Math.max(unit.size+12,Math.min(H-unit.size-12,unit.y+dy/distance*retreatSpeed));
+    unit.facing=dx>=0?1:-1;
   }
 };
 `;
