@@ -19,27 +19,35 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const evolvedNadaEnhancement=`
-// Evolved Nada starts formidable, then steadily loses power and speed.
-const evolvedNada=make('evolved-nada','Evolved Nada','🌑',9000,1800,18000,.9,62,15);
-CATALOG.jjk.push(evolvedNada);
-const stepWithEvolvedNada=step;
-step=function(){
-  stepWithEvolvedNada();
-  if(!running)return;
+    const visualFix=`
+// Keep Ryu's Granite Blast visuals prominent and visible long enough to read.
+const originalRyuBeamFireVisibilityFix=fireRyuBeam;
+fireRyuBeam=function(...args){
+  originalRyuBeamFireVisibilityFix(...args);
+  const unit=args[0];
+  const beam=unit.ryuBeams&&unit.ryuBeams[unit.ryuBeams.length-1];
+  if(beam) beam.frames=36;
+};
+const originalRyuRenderVisibilityFix=render;
+render=function(){
+  originalRyuRenderVisibilityFix();
   for(const unit of units){
-    if(unit.id!=='evolved-nada'||unit.hp<=0)continue;
-    unit.nadaDecayTimer=(unit.nadaDecayTimer||0)+1;
-    if(unit.nadaDecayTimer>=180){
-      unit.nadaDecayTimer=0;
-      unit.dmg=Math.max(55,unit.dmg*.84);
-      unit.speed=Math.max(.18,unit.speed*.91);
-      unit.range=Math.max(18,unit.range*.96);
+    if(unit.id!=='ryu'||!unit.ryuBeams)continue;
+    for(const beam of unit.ryuBeams){
+      if(beam.frames<=0)continue;
+      ctx.save();
+      ctx.globalAlpha=Math.min(1,beam.frames/8);
+      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+      ctx.strokeStyle='#ff6a00';ctx.lineWidth=beam.width+8;ctx.lineCap='round';
+      ctx.shadowColor='#ff3d00';ctx.shadowBlur=28;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+      ctx.strokeStyle='#fff7ed';ctx.lineWidth=Math.max(5,beam.width*.38);ctx.shadowBlur=12;ctx.stroke();
+      ctx.restore();
     }
   }
 };
 `;
-    html=html.slice(0,insertion)+evolvedNadaEnhancement+html.slice(insertion);
+    html=html.slice(0,insertion)+visualFix+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
