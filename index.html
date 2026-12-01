@@ -19,7 +19,7 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const ryuBurstImplementation=`
+    const ryuAndDarshImplementation=`
 // Ryu's Granite Blast fires three quick, smaller bursts, followed by one heavy burst.
 if(!CATALOG.jjk) CATALOG.jjk=[];
 if(!CATALOG.jjk.some(unit=>unit.id==='ryu')) CATALOG.jjk.push(make('ryu','Ryu','💥',22000,850,9999,.45,70,27));
@@ -43,7 +43,6 @@ attack=function(unit,target){
   const burstIndex=(unit.ryuBurstIndex||0)%4;
   unit.ryuBurstIndex=burstIndex+1;
   const isHeavy=burstIndex===3;
-  // Extend the beam in the target's direction to the arena edge so it pierces every unit in its path.
   let beamDx=target.x-unit.x,beamDy=target.y-unit.y;
   const beamLength=Math.hypot(beamDx,beamDy)||1;
   beamDx/=beamLength;beamDy/=beamLength;
@@ -52,13 +51,10 @@ attack=function(unit,target){
   const edgeDistance=Math.max(0,Math.min(edgeX,edgeY));
   const beam={
     x1:unit.x,y1:unit.y,x2:unit.x+beamDx*edgeDistance,y2:unit.y+beamDy*edgeDistance,
-    width:isHeavy?34:9,
-    frames:isHeavy?38:16,
-    damage:unit.dmg*(isHeavy?2.4:.38),
-    heavy:isHeavy
+    width:isHeavy?34:9,frames:isHeavy?38:16,
+    damage:unit.dmg*(isHeavy?2.4:.38),heavy:isHeavy
   };
-  unit.ryuBeams=unit.ryuBeams||[];
-  unit.ryuBeams.push(beam);
+  unit.ryuBeams=unit.ryuBeams||[];unit.ryuBeams.push(beam);
   const dx=beam.x2-beam.x1,dy=beam.y2-beam.y1,lengthSquared=dx*dx+dy*dy;
   for(const enemy of units){
     if(enemy.team===unit.team||enemy.hp<=0) continue;
@@ -71,14 +67,25 @@ attack=function(unit,target){
   }
   spawnParticles(beam.x1,beam.y1,isHeavy?'#fff1a8':'#ffb347',isHeavy?22:9,isHeavy?6:3,isHeavy?28:16);
 };
-const stepBeforeRyuBursts=step;
+const stepBeforeRyuAndDarsh=step;
 step=function(){
   if(running) for(const unit of units){
-    if(unit.id!=='ryu'||!unit.ryuBeams) continue;
-    for(const beam of unit.ryuBeams) if(beam.frames>0) beam.frames--;
-    unit.ryuBeams=unit.ryuBeams.filter(beam=>beam.frames>0);
+    if(unit.id==='ryu'&&unit.ryuBeams){
+      for(const beam of unit.ryuBeams) if(beam.frames>0) beam.frames--;
+      unit.ryuBeams=unit.ryuBeams.filter(beam=>beam.frames>0);
+    }
   }
-  stepBeforeRyuBursts();
+  stepBeforeRyuAndDarsh();
+  if(running) for(const unit of units){
+    if(unit.id==='awakened-darsh'&&unit.hp>0){
+      unit.awakenedDarshBaseCd=unit.awakenedDarshBaseCd||unit.cd;
+      // Attack speed continues to increase over time.
+      unit.cd=Math.max(12,unit.awakenedDarshBaseCd*Math.pow(.98,unit.growth||0));
+      // No movement-speed growth: Awakened Darsh is fixed at fast speed.
+      if(unit.paralyzed>0) unit.speed=0;
+      else unit.speed=3;
+    }
+  }
 };
 const renderBeforeRyuBursts=render;
 render=function(){
@@ -90,7 +97,7 @@ render=function(){
       ctx.save();
       ctx.globalAlpha=Math.min(1,beam.frames/(beam.heavy?12:6));
       ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle=beam.heavy?'#ff4a00':'#ff8a24';ctx.lineWidth=beam.width+ (beam.heavy?18:7);ctx.lineCap='round';
+      ctx.strokeStyle=beam.heavy?'#ff4a00':'#ff8a24';ctx.lineWidth=beam.width+(beam.heavy?18:7);ctx.lineCap='round';
       ctx.shadowColor=beam.heavy?'#ff2d00':'#ff6a00';ctx.shadowBlur=beam.heavy?36:20;ctx.stroke();
       ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
       ctx.strokeStyle=beam.heavy?'#fff7cf':'#fff0d6';ctx.lineWidth=beam.heavy?10:4;ctx.shadowColor='#fff';ctx.shadowBlur=beam.heavy?18:10;ctx.stroke();
@@ -98,26 +105,8 @@ render=function(){
     }
   }
 };
-// Awakened Darsh attacks increasingly often, while each movement-speed growth is smaller.
-const stepBeforeAwakenedDarshScaling=step;
-step=function(){
-  const darshUnits=running?units.filter(unit=>unit.id==='awakened-darsh'&&unit.hp>0):[];
-  for(const unit of darshUnits){
-    if(unit.awakenedDarshBaseCd===undefined) unit.awakenedDarshBaseCd=unit.cd;
-    if(unit.awakenedDarshBaseSpeed===undefined) unit.awakenedDarshBaseSpeed=unit.speed;
-  }
-  stepBeforeAwakenedDarshScaling();
-  for(const unit of darshUnits){
-    const growth=unit.growth||0;
-    // Reduce attack cooldown by 2% per growth, with a floor to keep it bounded.
-    unit.cd=Math.max(12,unit.awakenedDarshBaseCd*Math.pow(.98,growth));
-    // Replace the former stronger speed scaling with a gentle +0.01 per growth.
-    if(unit.paralyzed>0) unit.speed=0;
-    else unit.speed=Math.min(5.5,unit.awakenedDarshBaseSpeed+growth*.01);
-  }
-};
 `;
-    html=html.slice(0,insertion)+ryuBurstImplementation+html.slice(insertion);
+    html=html.slice(0,insertion)+ryuAndDarshImplementation+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
