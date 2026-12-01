@@ -19,58 +19,87 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const restoredTabsAndNada=`
-// Restore and preserve the Special and JJK category tabs.
-if(!CATALOG.special) CATALOG.special=[];
-if(!CATALOG.special.some(unit=>unit.id==='key')) CATALOG.special.push(make('key','Key','🔑',4200,680,80,20,4,24));
-if(!CATALOG.special.some(unit=>unit.id==='mantra')) CATALOG.special.push(make('mantra','Mantra','🌀',700,38,58,6,26,15));
+    const ryuBurstImplementation=`
+// Ryu's Granite Blast fires three quick, smaller bursts, followed by one heavy burst.
 if(!CATALOG.jjk) CATALOG.jjk=[];
-
-function addCategoryTab(category,label,insertAfter){
-  if(document.querySelector('.tab[data-cat="'+category+'"]')) return;
-  const tab=document.createElement('button');
-  tab.type='button';tab.className='tab';tab.dataset.cat=category;tab.textContent=label;
-  const anchor=document.querySelector('.tab[data-cat="'+insertAfter+'"]')||document.querySelector('.tabs .tab:last-child');
-  (anchor||document.querySelector('.tabs'))?.insertAdjacentElement(anchor?'afterend':'beforeend',tab);
-  tab.addEventListener('click',()=>{
-    currentCat=category;
-    document.querySelectorAll('.tab').forEach(other=>other.classList.toggle('active',other===tab));
+if(!CATALOG.jjk.some(unit=>unit.id==='ryu')) CATALOG.jjk.push(make('ryu','Ryu','💥',22000,850,9999,.45,70,27));
+const ryuUnit=CATALOG.jjk.find(unit=>unit.id==='ryu');
+if(ryuUnit) ryuUnit.cd=Math.max(1,Math.floor((ryuUnit.cd||70)/2));
+if(!document.querySelector('.tab[data-cat="jjk"]')){
+  const ryuTab=document.createElement('button');
+  ryuTab.type='button';ryuTab.className='tab';ryuTab.dataset.cat='jjk';ryuTab.textContent='JJK';
+  const mythicalTab=document.querySelector('.tab[data-cat="mythical"]');
+  (mythicalTab||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',ryuTab);
+  ryuTab.addEventListener('click',()=>{
+    currentCat='jjk';
+    document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===ryuTab));
     renderPalette();
   });
 }
-
-addCategoryTab('special','Special','mythical');
-addCategoryTab('jjk','JJK','special');
-
-// Evolved Nada is a melee fighter: he has short reach and strikes with his fists.
-const evolvedNada=make('evolved-nada','Evolved Nada','🌑',9000,1800,62,.9,62,15);
-if(!CATALOG.jjk.some(unit=>unit.id==='evolved-nada')) CATALOG.jjk.push(evolvedNada);
-const nadaUnit=CATALOG.jjk.find(unit=>unit.id==='evolved-nada');
-if(nadaUnit){ nadaUnit.range=62; nadaUnit.proj=''; }
-const attackBeforeNadaMelee=attack;
+const attackBeforeRyuBursts=attack;
 attack=function(unit,target){
-  if(unit.id!=='evolved-nada') return attackBeforeNadaMelee(unit,target);
+  if(unit.id!=='ryu') return attackBeforeRyuBursts(unit,target);
   unit.facing=target.x>=unit.x?1:-1;
-  target.hp=Math.max(0,target.hp-unit.dmg);
-  spawnParticles(target.x,target.y,'#1f2937',18,5,26);
+  const burstIndex=(unit.ryuBurstIndex||0)%4;
+  unit.ryuBurstIndex=burstIndex+1;
+  const isHeavy=burstIndex===3;
+  // Extend the beam in the target's direction to the arena edge so it pierces every unit in its path.
+  let beamDx=target.x-unit.x,beamDy=target.y-unit.y;
+  const beamLength=Math.hypot(beamDx,beamDy)||1;
+  beamDx/=beamLength;beamDy/=beamLength;
+  const edgeX=beamDx>0?(W-unit.x)/beamDx:beamDx<0?-unit.x/beamDx:Infinity;
+  const edgeY=beamDy>0?(H-unit.y)/beamDy:beamDy<0?-unit.y/beamDy:Infinity;
+  const edgeDistance=Math.max(0,Math.min(edgeX,edgeY));
+  const beam={
+    x1:unit.x,y1:unit.y,x2:unit.x+beamDx*edgeDistance,y2:unit.y+beamDy*edgeDistance,
+    width:isHeavy?34:9,
+    frames:isHeavy?38:16,
+    damage:unit.dmg*(isHeavy?2.4:.38),
+    heavy:isHeavy
+  };
+  unit.ryuBeams=unit.ryuBeams||[];
+  unit.ryuBeams.push(beam);
+  const dx=beam.x2-beam.x1,dy=beam.y2-beam.y1,lengthSquared=dx*dx+dy*dy;
+  for(const enemy of units){
+    if(enemy.team===unit.team||enemy.hp<=0) continue;
+    const t=lengthSquared?Math.max(0,Math.min(1,((enemy.x-beam.x1)*dx+(enemy.y-beam.y1)*dy)/lengthSquared)):0;
+    const distance=Math.hypot(enemy.x-(beam.x1+t*dx),enemy.y-(beam.y1+t*dy));
+    if(distance<=enemy.size+beam.width){
+      enemy.hp=Math.max(0,enemy.hp-beam.damage);
+      spawnParticles(enemy.x,enemy.y,isHeavy?'#fff1a8':'#ff8a24',isHeavy?28:12,isHeavy?7:4,isHeavy?32:20);
+    }
+  }
+  spawnParticles(beam.x1,beam.y1,isHeavy?'#fff1a8':'#ffb347',isHeavy?22:9,isHeavy?6:3,isHeavy?28:16);
 };
-const stepBeforeNadaMelee=step;
+const stepBeforeRyuBursts=step;
 step=function(){
-  stepBeforeNadaMelee();
-  if(!running)return;
+  if(running) for(const unit of units){
+    if(unit.id!=='ryu'||!unit.ryuBeams) continue;
+    for(const beam of unit.ryuBeams) if(beam.frames>0) beam.frames--;
+    unit.ryuBeams=unit.ryuBeams.filter(beam=>beam.frames>0);
+  }
+  stepBeforeRyuBursts();
+};
+const renderBeforeRyuBursts=render;
+render=function(){
+  renderBeforeRyuBursts();
   for(const unit of units){
-    if(unit.id!=='evolved-nada'||unit.hp<=0)continue;
-    unit.nadaDecayTimer=(unit.nadaDecayTimer||0)+1;
-    if(unit.nadaDecayTimer>=180){
-      unit.nadaDecayTimer=0;
-      unit.dmg=Math.max(55,unit.dmg*.84);
-      unit.speed=Math.max(.18,unit.speed*.91);
-      unit.range=Math.max(18,unit.range*.96);
+    if(unit.id!=='ryu'||!unit.ryuBeams) continue;
+    for(const beam of unit.ryuBeams){
+      if(beam.frames<=0) continue;
+      ctx.save();
+      ctx.globalAlpha=Math.min(1,beam.frames/(beam.heavy?12:6));
+      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+      ctx.strokeStyle=beam.heavy?'#ff4a00':'#ff8a24';ctx.lineWidth=beam.width+ (beam.heavy?18:7);ctx.lineCap='round';
+      ctx.shadowColor=beam.heavy?'#ff2d00':'#ff6a00';ctx.shadowBlur=beam.heavy?36:20;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+      ctx.strokeStyle=beam.heavy?'#fff7cf':'#fff0d6';ctx.lineWidth=beam.heavy?10:4;ctx.shadowColor='#fff';ctx.shadowBlur=beam.heavy?18:10;ctx.stroke();
+      ctx.restore();
     }
   }
 };
 `;
-    html=html.slice(0,insertion)+restoredTabsAndNada+html.slice(insertion);
+    html=html.slice(0,insertion)+ryuBurstImplementation+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
