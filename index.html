@@ -20,8 +20,27 @@
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
     const evolvedNadaMelee=`
+// Restore the missing category tabs without replacing existing game content.
+if(!Array.isArray(CATALOG.special)) CATALOG.special=[];
+if(!Array.isArray(CATALOG.jjk)) CATALOG.jjk=[];
+function ensureCategoryTab(category,label,afterCategory){
+  if(document.querySelector('.tab[data-cat="'+category+'"]')) return;
+  const tab=document.createElement('button');
+  tab.type='button';tab.className='tab';tab.dataset.cat=category;tab.textContent=label;
+  const tabs=document.querySelector('.tabs');
+  const anchor=document.querySelector('.tab[data-cat="'+afterCategory+'"]')||tabs?.querySelector('.tab:last-child');
+  if(anchor) anchor.insertAdjacentElement('afterend',tab);
+  else if(tabs) tabs.appendChild(tab);
+  tab.addEventListener('click',()=>{
+    currentCat=category;
+    document.querySelectorAll('.tab').forEach(other=>other.classList.toggle('active',other===tab));
+    renderPalette();
+  });
+}
+ensureCategoryTab('special','Special','mythical');
+ensureCategoryTab('jjk','JJK','special');
 // Evolved Nada is melee-only.
-const evolvedNada=CATALOG.jjk?.find(unit=>unit.id==='evolved-nada');
+const evolvedNada=CATALOG.jjk.find(unit=>unit.id==='evolved-nada');
 if(evolvedNada){evolvedNada.range=62;evolvedNada.proj='';}
 const attackBeforeEvolvedNadaMelee=attack;
 attack=function(unit,target){
