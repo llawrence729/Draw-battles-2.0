@@ -16,6 +16,11 @@
     const response=await fetch(loaderUrl);
     if(!response.ok) throw new Error('Current game source unavailable');
     let html=await response.text();
+
+    // Prevent Awakened Darsh's movement speed from growing in the loaded game source.
+    html=html.replace(/u\.growthTimer=\(u\.growthTimer\|\|0\)\+1;if\(u\.growthTimer>=60\)\{u\.growthTimer=0;u\.dmg\+=4;u\.speed=Math\.min\(5\.5,u\.speed\+\.05\);u\.maxHp\+=150;u\.hp=Math\.min\(u\.maxHp,u\.hp\+150\);u\.growth=\(u\.growth\|\|0\)\+1/u\.growthTimer=(u.growthTimer||0)+1;if(u.growthTimer>=60){u.growthTimer=0;u.dmg+=4;u.speed=3;u.maxHp+=150;u.hp=Math.min(u.maxHp,u.hp+150);u.growth=(u.growth||0)+1/);
+    html=html.replace(/u\.awakenedBaseSpeed=\(u\.awakenedBaseSpeed\?\?u\.speed\)\+\(u\.growth\|\|0\)\*\.05/u.awakenedBaseSpeed=3/);
+
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
@@ -81,9 +86,9 @@ step=function(){
       unit.awakenedDarshBaseCd=unit.awakenedDarshBaseCd||unit.cd;
       // Attack speed continues to increase over time.
       unit.cd=Math.max(12,unit.awakenedDarshBaseCd*Math.pow(.98,unit.growth||0));
-      // No movement-speed growth: Awakened Darsh is fixed at fast speed.
-      if(unit.paralyzed>0) unit.speed=0;
-      else unit.speed=3;
+      // Movement speed is fixed forever: no growth can increase it.
+      unit.awakenedBaseSpeed=3;
+      unit.speed=unit.paralyzed>0?0:3;
     }
   }
 };
