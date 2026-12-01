@@ -43,8 +43,15 @@ attack=function(unit,target){
   const burstIndex=(unit.ryuBurstIndex||0)%4;
   unit.ryuBurstIndex=burstIndex+1;
   const isHeavy=burstIndex===3;
+  // Extend the beam in the target's direction to the arena edge so it pierces every unit in its path.
+  let beamDx=target.x-unit.x,beamDy=target.y-unit.y;
+  const beamLength=Math.hypot(beamDx,beamDy)||1;
+  beamDx/=beamLength;beamDy/=beamLength;
+  const edgeX=beamDx>0?(W-unit.x)/beamDx:beamDx<0?-unit.x/beamDx:Infinity;
+  const edgeY=beamDy>0?(H-unit.y)/beamDy:beamDy<0?-unit.y/beamDy:Infinity;
+  const edgeDistance=Math.max(0,Math.min(edgeX,edgeY));
   const beam={
-    x1:unit.x,y1:unit.y,x2:target.x,y2:target.y,
+    x1:unit.x,y1:unit.y,x2:unit.x+beamDx*edgeDistance,y2:unit.y+beamDy*edgeDistance,
     width:isHeavy?34:9,
     frames:isHeavy?38:16,
     damage:unit.dmg*(isHeavy?2.4:.38),
