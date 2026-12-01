@@ -19,10 +19,34 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const nadaMeleeImplementation=`
-// Evolved Nada is a melee fighter: he has a short reach and strikes with his fists.
+    const restoredTabsAndNada=`
+// Restore and preserve the Special and JJK category tabs.
+if(!CATALOG.special) CATALOG.special=[];
+if(!CATALOG.special.some(unit=>unit.id==='key')) CATALOG.special.push(make('key','Key','🔑',4200,680,80,20,4,24));
+if(!CATALOG.special.some(unit=>unit.id==='mantra')) CATALOG.special.push(make('mantra','Mantra','🌀',700,38,58,6,26,15));
+if(!CATALOG.jjk) CATALOG.jjk=[];
+
+function addCategoryTab(category,label,insertAfter){
+  if(document.querySelector('.tab[data-cat="'+category+'"]')) return;
+  const tab=document.createElement('button');
+  tab.type='button';tab.className='tab';tab.dataset.cat=category;tab.textContent=label;
+  const anchor=document.querySelector('.tab[data-cat="'+insertAfter+'"]')||document.querySelector('.tabs .tab:last-child');
+  (anchor||document.querySelector('.tabs'))?.insertAdjacentElement(anchor?'afterend':'beforeend',tab);
+  tab.addEventListener('click',()=>{
+    currentCat=category;
+    document.querySelectorAll('.tab').forEach(other=>other.classList.toggle('active',other===tab));
+    renderPalette();
+  });
+}
+
+addCategoryTab('special','Special','mythical');
+addCategoryTab('jjk','JJK','special');
+
+// Evolved Nada is a melee fighter: he has short reach and strikes with his fists.
 const evolvedNada=make('evolved-nada','Evolved Nada','🌑',9000,1800,62,.9,62,15);
-CATALOG.jjk.push(evolvedNada);
+if(!CATALOG.jjk.some(unit=>unit.id==='evolved-nada')) CATALOG.jjk.push(evolvedNada);
+const nadaUnit=CATALOG.jjk.find(unit=>unit.id==='evolved-nada');
+if(nadaUnit){ nadaUnit.range=62; nadaUnit.proj=''; }
 const attackBeforeNadaMelee=attack;
 attack=function(unit,target){
   if(unit.id!=='evolved-nada') return attackBeforeNadaMelee(unit,target);
@@ -46,7 +70,7 @@ step=function(){
   }
 };
 `;
-    html=html.slice(0,insertion)+nadaMeleeImplementation+html.slice(insertion);
+    html=html.slice(0,insertion)+restoredTabsAndNada+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
