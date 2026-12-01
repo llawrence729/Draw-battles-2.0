@@ -19,78 +19,95 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const persistentCategoryTabs=`
-// Persistent repair for the Special and JJK category tabs.
-// Recreate or reveal them after the game rebuilds its palette/DOM.
-if(!Array.isArray(CATALOG.special)) CATALOG.special=[];
-if(!Array.isArray(CATALOG.jjk)) CATALOG.jjk=[];
-
-function createOrRestoreCategoryTab(category,label,insertAfter){
-  let tab=document.querySelector('.tab[data-cat="'+category+'"]');
-  if(!tab){
-    const tabs=document.querySelector('.tabs');
-    if(!tabs)return false;
-    tab=document.createElement('button');
-    tab.type='button';
-    tab.className='tab';
-    tab.dataset.cat=category;
-    tab.textContent=label;
-
-    const previous=document.querySelector('.tab[data-cat="'+insertAfter+'"]');
-    if(previous&&previous.nextSibling) tabs.insertBefore(tab,previous.nextSibling);
-    else if(previous) previous.insertAdjacentElement('afterend',tab);
-    else tabs.appendChild(tab);
-
-    tab.addEventListener('click',()=>{
-      if(typeof currentCat!== 'undefined') currentCat=category;
-      document.querySelectorAll('.tab').forEach(other=>{
-        other.classList.toggle('active',other===tab);
-      });
-      if(typeof renderPalette==='function') renderPalette();
-    });
-  }
-
-  tab.hidden=false;
-  tab.removeAttribute('hidden');
-  tab.style.setProperty('display','inline-flex','important');
-  tab.style.setProperty('visibility','visible','important');
-  tab.style.setProperty('opacity','1','important');
-  tab.style.setProperty('pointer-events','auto','important');
-  return true;
+    const ryuDarshAndVisibilityEnhancement=`
+// Ryu's stronger, highly visible pierce beams.
+if(!CATALOG.jjk) CATALOG.jjk=[];
+if(!CATALOG.jjk.some(unit=>unit.id==='ryu')) CATALOG.jjk.push(make('ryu','Ryu','💥',22000,850,9999,.45,55,27));
+const ryuUnit=CATALOG.jjk.find(unit=>unit.id==='ryu');
+if(ryuUnit){ryuUnit.cd=55;ryuUnit.range=9999;}
+if(!document.querySelector('.tab[data-cat="jjk"]')){
+  const ryuTab=document.createElement('button');
+  ryuTab.type='button';ryuTab.className='tab';ryuTab.dataset.cat='jjk';ryuTab.textContent='JJK';
+  const mythicalTab=document.querySelector('.tab[data-cat="mythical"]');
+  (mythicalTab||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',ryuTab);
+  ryuTab.addEventListener('click',()=>{
+    currentCat='jjk';
+    document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===ryuTab));
+    renderPalette();
+  });
 }
-
-function repairBattleDrawTabs(){
-  const tabs=document.querySelector('.tabs');
-  if(!tabs)return false;
-  const specialOk=createOrRestoreCategoryTab('special','Special','mythical');
-  const jjkOk=createOrRestoreCategoryTab('jjk','JJK','special');
-  if(specialOk&&jjkOk) tabs.style.setProperty('display','flex','important');
-  return specialOk&&jjkOk;
-}
-
-repairBattleDrawTabs();
-requestAnimationFrame(repairBattleDrawTabs);
-setTimeout(repairBattleDrawTabs,100);
-setTimeout(repairBattleDrawTabs,500);
-setTimeout(repairBattleDrawTabs,1500);
-
-if(window.MutationObserver){
-  const tabObserver=new MutationObserver(()=>repairBattleDrawTabs());
-  tabObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true});
-}
-
-// Keep Evolved Nada melee-only.
-const evolvedNada=CATALOG.jjk.find(unit=>unit.id==='evolved-nada');
-if(evolvedNada){evolvedNada.range=62;evolvedNada.proj='';}
-const attackBeforeEvolvedNadaMelee=attack;
+const attackBeforeRyu=attack;
 attack=function(unit,target){
-  if(unit.id!=='evolved-nada') return attackBeforeEvolvedNadaMelee(unit,target);
+  if(unit.id!=='ryu') return attackBeforeRyu(unit,target);
   unit.facing=target.x>=unit.x?1:-1;
-  target.hp=Math.max(0,target.hp-unit.dmg);
-  if(typeof spawnParticles==='function') spawnParticles(target.x,target.y,'#1f2937',16,5,24);
+  const burstIndex=(unit.ryuBurstIndex||0)%4;
+  unit.ryuBurstIndex=burstIndex+1;
+  const heavy=burstIndex===3;
+  let dx=target.x-unit.x,dy=target.y-unit.y;
+  const length=Math.hypot(dx,dy)||1;
+  dx/=length;dy/=length;
+  const edgeX=dx>0?(W-unit.x)/dx:dx<0?-unit.x/dx:Infinity;
+  const edgeY=dy>0?(H-unit.y)/dy:dy<0?-unit.y/dy:Infinity;
+  const distance=Math.max(0,Math.min(edgeX,edgeY));
+  const beam={
+    x1:unit.x,y1:unit.y,
+    x2:unit.x+dx*distance,y2:unit.y+dy*distance,
+    width:heavy?46:16,
+    frames:heavy?52:26,
+    damage:unit.dmg*(heavy?3.6:.65),
+    heavy
+  };
+  unit.ryuBeams=unit.ryuBeams||[];
+  unit.ryuBeams.push(beam);
+  const bx=beam.x2-beam.x1,by=beam.y2-beam.y1,length2=bx*bx+by*by;
+  for(const enemy of units){
+    if(enemy.team===unit.team||enemy.hp<=0) continue;
+    const t=length2?Math.max(0,Math.min(1,((enemy.x-beam.x1)*bx+(enemy.y-beam.y1)*by)/length2)):0;
+    const px=beam.x1+t*bx,py=beam.y1+t*by;
+    if(Math.hypot(enemy.x-px,enemy.y-py)<=enemy.size+beam.width){
+      enemy.hp=Math.max(0,enemy.hp-beam.damage);
+      spawnParticles(enemy.x,enemy.y,heavy?'#fff4b0':'#ff9d38',heavy?38:20,heavy?9:5,heavy?42:28);
+    }
+  }
+  spawnParticles(unit.x,unit.y,heavy?'#ff5a00':'#ffb347',heavy?32:18,heavy?8:5,heavy?38:24);
+};
+const stepBeforeRyuDarsh=step;
+step=function(){
+  if(running) for(const unit of units){
+    if(unit.id==='ryu'&&unit.ryuBeams){
+      for(const beam of unit.ryuBeams) beam.frames--;
+      unit.ryuBeams=unit.ryuBeams.filter(beam=>beam.frames>0);
+    }
+  }
+  stepBeforeRyuDarsh();
+  for(const unit of units){
+    if(unit.id==='awakened-darsh'&&unit.hp>0){
+      unit.awakenedBaseSpeed=3;
+      unit.speed=unit.paralyzed>0?0:3;
+    }
+  }
+};
+const renderBeforeRyu=render;
+render=function(){
+  renderBeforeRyu();
+  ctx.save();
+  for(const unit of units){
+    if(unit.id!=='ryu'||!unit.ryuBeams) continue;
+    for(const beam of unit.ryuBeams){
+      if(beam.frames<=0) continue;
+      ctx.globalAlpha=Math.min(1,beam.frames/(beam.heavy?16:8));
+      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+      ctx.lineCap='round';ctx.strokeStyle=beam.heavy?'#ff2d00':'#ff6a00';ctx.lineWidth=beam.width+18;
+      ctx.shadowColor=beam.heavy?'#ff4d00':'#ff8a24';ctx.shadowBlur=beam.heavy?44:30;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+      ctx.strokeStyle=beam.heavy?'#fff7cf':'#fff1d6';ctx.lineWidth=beam.heavy?14:7;
+      ctx.shadowColor='#ffffff';ctx.shadowBlur=beam.heavy?24:16;ctx.stroke();
+    }
+  }
+  ctx.restore();
 };
 `;
-    html=html.slice(0,insertion)+persistentCategoryTabs+html.slice(insertion);
+    html=html.slice(0,insertion)+ryuDarshAndVisibilityEnhancement+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
