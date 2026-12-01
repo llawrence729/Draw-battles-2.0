@@ -19,39 +19,67 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const evolvedNadaMelee=`
-// Ensure both category tabs are attached to the game's actual tab bar.
+    const persistentCategoryTabs=`
+// Persistent repair for the Special and JJK category tabs.
+// Recreate or reveal them after the game rebuilds its palette/DOM.
 if(!Array.isArray(CATALOG.special)) CATALOG.special=[];
 if(!Array.isArray(CATALOG.jjk)) CATALOG.jjk=[];
-function ensureCategoryTab(category,label,afterCategory){
+
+function createOrRestoreCategoryTab(category,label,insertAfter){
   let tab=document.querySelector('.tab[data-cat="'+category+'"]');
   if(!tab){
-    tab=document.createElement('button');
-    tab.type='button';tab.className='tab';tab.dataset.cat=category;tab.textContent=label;
     const tabs=document.querySelector('.tabs');
-    if(!tabs) return false;
-    const anchor=document.querySelector('.tab[data-cat="'+afterCategory+'"]');
-    if(anchor) anchor.insertAdjacentElement('afterend',tab);
+    if(!tabs)return false;
+    tab=document.createElement('button');
+    tab.type='button';
+    tab.className='tab';
+    tab.dataset.cat=category;
+    tab.textContent=label;
+
+    const previous=document.querySelector('.tab[data-cat="'+insertAfter+'"]');
+    if(previous&&previous.nextSibling) tabs.insertBefore(tab,previous.nextSibling);
+    else if(previous) previous.insertAdjacentElement('afterend',tab);
     else tabs.appendChild(tab);
+
     tab.addEventListener('click',()=>{
-      currentCat=category;
-      document.querySelectorAll('.tab').forEach(other=>other.classList.toggle('active',other===tab));
-      renderPalette();
+      if(typeof currentCat!== 'undefined') currentCat=category;
+      document.querySelectorAll('.tab').forEach(other=>{
+        other.classList.toggle('active',other===tab);
+      });
+      if(typeof renderPalette==='function') renderPalette();
     });
   }
+
   tab.hidden=false;
-  tab.style.display='inline-flex';
-  tab.style.visibility='visible';
+  tab.removeAttribute('hidden');
+  tab.style.setProperty('display','inline-flex','important');
+  tab.style.setProperty('visibility','visible','important');
+  tab.style.setProperty('opacity','1','important');
+  tab.style.setProperty('pointer-events','auto','important');
   return true;
 }
-function restoreBattleDrawCategoryTabs(){
-  const specialReady=ensureCategoryTab('special','Special','mythical');
-  const jjkReady=ensureCategoryTab('jjk','JJK','special');
-  if(!specialReady||!jjkReady) setTimeout(restoreBattleDrawCategoryTabs,100);
+
+function repairBattleDrawTabs(){
+  const tabs=document.querySelector('.tabs');
+  if(!tabs)return false;
+  const specialOk=createOrRestoreCategoryTab('special','Special','mythical');
+  const jjkOk=createOrRestoreCategoryTab('jjk','JJK','special');
+  if(specialOk&&jjkOk) tabs.style.setProperty('display','flex','important');
+  return specialOk&&jjkOk;
 }
-restoreBattleDrawCategoryTabs();
-setTimeout(restoreBattleDrawCategoryTabs,250);
-// Evolved Nada is melee-only.
+
+repairBattleDrawTabs();
+requestAnimationFrame(repairBattleDrawTabs);
+setTimeout(repairBattleDrawTabs,100);
+setTimeout(repairBattleDrawTabs,500);
+setTimeout(repairBattleDrawTabs,1500);
+
+if(window.MutationObserver){
+  const tabObserver=new MutationObserver(()=>repairBattleDrawTabs());
+  tabObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true});
+}
+
+// Keep Evolved Nada melee-only.
 const evolvedNada=CATALOG.jjk.find(unit=>unit.id==='evolved-nada');
 if(evolvedNada){evolvedNada.range=62;evolvedNada.proj='';}
 const attackBeforeEvolvedNadaMelee=attack;
@@ -59,10 +87,10 @@ attack=function(unit,target){
   if(unit.id!=='evolved-nada') return attackBeforeEvolvedNadaMelee(unit,target);
   unit.facing=target.x>=unit.x?1:-1;
   target.hp=Math.max(0,target.hp-unit.dmg);
-  spawnParticles(target.x,target.y,'#1f2937',16,5,24);
+  if(typeof spawnParticles==='function') spawnParticles(target.x,target.y,'#1f2937',16,5,24);
 };
 `;
-    html=html.slice(0,insertion)+evolvedNadaMelee+html.slice(insertion);
+    html=html.slice(0,insertion)+persistentCategoryTabs+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
