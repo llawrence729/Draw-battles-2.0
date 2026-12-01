@@ -98,6 +98,24 @@ render=function(){
     }
   }
 };
+// Awakened Darsh attacks increasingly often, while each movement-speed growth is smaller.
+const stepBeforeAwakenedDarshScaling=step;
+step=function(){
+  const darshUnits=running?units.filter(unit=>unit.id==='awakened-darsh'&&unit.hp>0):[];
+  for(const unit of darshUnits){
+    if(unit.awakenedDarshBaseCd===undefined) unit.awakenedDarshBaseCd=unit.cd;
+    if(unit.awakenedDarshBaseSpeed===undefined) unit.awakenedDarshBaseSpeed=unit.speed;
+  }
+  stepBeforeAwakenedDarshScaling();
+  for(const unit of darshUnits){
+    const growth=unit.growth||0;
+    // Reduce attack cooldown by 2% per growth, with a floor to keep it bounded.
+    unit.cd=Math.max(12,unit.awakenedDarshBaseCd*Math.pow(.98,growth));
+    // Replace the former stronger speed scaling with a gentle +0.01 per growth.
+    if(unit.paralyzed>0) unit.speed=0;
+    else unit.speed=Math.min(5.5,unit.awakenedDarshBaseSpeed+growth*.01);
+  }
+};
 `;
     html=html.slice(0,insertion)+ryuBurstImplementation+html.slice(insertion);
     document.open();document.write(html);document.close();
