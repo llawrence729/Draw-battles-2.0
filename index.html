@@ -16,102 +16,22 @@
     const response=await fetch(loaderUrl);
     if(!response.ok) throw new Error('Current game source unavailable');
     let html=await response.text();
-
-    // Prevent Awakened Darsh's movement speed from growing in the loaded game source.
-    html=html.replace(/u\.growthTimer=\(u\.growthTimer\|\|0\)\+1;if\(u\.growthTimer>=60\)\{u\.growthTimer=0;u\.dmg\+=4;u\.speed=Math\.min\(5\.5,u\.speed\+\.05\);u\.maxHp\+=150;u\.hp=Math\.min\(u\.maxHp,u\.hp\+150\);u\.growth=\(u\.growth\|\|0\)\+1/u\.growthTimer=(u.growthTimer||0)+1;if(u.growthTimer>=60){u.growthTimer=0;u.dmg+=4;u.speed=3;u.maxHp+=150;u.hp=Math.min(u.maxHp,u.hp+150);u.growth=(u.growth||0)+1/);
-    html=html.replace(/u\.awakenedBaseSpeed=\(u\.awakenedBaseSpeed\?\?u\.speed\)\+\(u\.growth\|\|0\)\*\.05/u.awakenedBaseSpeed=3/);
-
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const ryuAndDarshImplementation=`
-// Ryu's Granite Blast fires three quick, smaller bursts, followed by one heavy burst.
-if(!CATALOG.jjk) CATALOG.jjk=[];
-if(!CATALOG.jjk.some(unit=>unit.id==='ryu')) CATALOG.jjk.push(make('ryu','Ryu','💥',22000,850,9999,.45,70,27));
-const ryuUnit=CATALOG.jjk.find(unit=>unit.id==='ryu');
-if(ryuUnit) ryuUnit.cd=Math.max(1,Math.floor((ryuUnit.cd||70)/2));
-if(!document.querySelector('.tab[data-cat="jjk"]')){
-  const ryuTab=document.createElement('button');
-  ryuTab.type='button';ryuTab.className='tab';ryuTab.dataset.cat='jjk';ryuTab.textContent='JJK';
-  const mythicalTab=document.querySelector('.tab[data-cat="mythical"]');
-  (mythicalTab||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',ryuTab);
-  ryuTab.addEventListener('click',()=>{
-    currentCat='jjk';
-    document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===ryuTab));
-    renderPalette();
-  });
-}
-const attackBeforeRyuBursts=attack;
-attack=function(unit,target){
-  if(unit.id!=='ryu') return attackBeforeRyuBursts(unit,target);
-  unit.facing=target.x>=unit.x?1:-1;
-  const burstIndex=(unit.ryuBurstIndex||0)%4;
-  unit.ryuBurstIndex=burstIndex+1;
-  const isHeavy=burstIndex===3;
-  let beamDx=target.x-unit.x,beamDy=target.y-unit.y;
-  const beamLength=Math.hypot(beamDx,beamDy)||1;
-  beamDx/=beamLength;beamDy/=beamLength;
-  const edgeX=beamDx>0?(W-unit.x)/beamDx:beamDx<0?-unit.x/beamDx:Infinity;
-  const edgeY=beamDy>0?(H-unit.y)/beamDy:beamDy<0?-unit.y/beamDy:Infinity;
-  const edgeDistance=Math.max(0,Math.min(edgeX,edgeY));
-  const beam={
-    x1:unit.x,y1:unit.y,x2:unit.x+beamDx*edgeDistance,y2:unit.y+beamDy*edgeDistance,
-    width:isHeavy?34:9,frames:isHeavy?38:16,
-    damage:unit.dmg*(isHeavy?2.4:.38),heavy:isHeavy
-  };
-  unit.ryuBeams=unit.ryuBeams||[];unit.ryuBeams.push(beam);
-  const dx=beam.x2-beam.x1,dy=beam.y2-beam.y1,lengthSquared=dx*dx+dy*dy;
-  for(const enemy of units){
-    if(enemy.team===unit.team||enemy.hp<=0) continue;
-    const t=lengthSquared?Math.max(0,Math.min(1,((enemy.x-beam.x1)*dx+(enemy.y-beam.y1)*dy)/lengthSquared)):0;
-    const distance=Math.hypot(enemy.x-(beam.x1+t*dx),enemy.y-(beam.y1+t*dy));
-    if(distance<=enemy.size+beam.width){
-      enemy.hp=Math.max(0,enemy.hp-beam.damage);
-      spawnParticles(enemy.x,enemy.y,isHeavy?'#fff1a8':'#ff8a24',isHeavy?28:12,isHeavy?7:4,isHeavy?32:20);
-    }
-  }
-  spawnParticles(beam.x1,beam.y1,isHeavy?'#fff1a8':'#ffb347',isHeavy?22:9,isHeavy?6:3,isHeavy?28:16);
-};
-const stepBeforeRyuAndDarsh=step;
+    const darshSpeedFix=`
+// Keep Awakened Darsh fast but prevent any time-based movement-speed growth.
+const stepBeforeDarshSpeedFix=step;
 step=function(){
-  if(running) for(const unit of units){
-    if(unit.id==='ryu'&&unit.ryuBeams){
-      for(const beam of unit.ryuBeams) if(beam.frames>0) beam.frames--;
-      unit.ryuBeams=unit.ryuBeams.filter(beam=>beam.frames>0);
-    }
-  }
-  stepBeforeRyuAndDarsh();
-  if(running) for(const unit of units){
-    if(unit.id==='awakened-darsh'&&unit.hp>0){
-      unit.awakenedDarshBaseCd=unit.awakenedDarshBaseCd||unit.cd;
-      // Attack speed continues to increase over time.
-      unit.cd=Math.max(12,unit.awakenedDarshBaseCd*Math.pow(.98,unit.growth||0));
-      // Movement speed is fixed forever: no growth can increase it.
-      unit.awakenedBaseSpeed=3;
-      unit.speed=unit.paralyzed>0?0:3;
-    }
-  }
-};
-const renderBeforeRyuBursts=render;
-render=function(){
-  renderBeforeRyuBursts();
+  stepBeforeDarshSpeedFix();
   for(const unit of units){
-    if(unit.id!=='ryu'||!unit.ryuBeams) continue;
-    for(const beam of unit.ryuBeams){
-      if(beam.frames<=0) continue;
-      ctx.save();
-      ctx.globalAlpha=Math.min(1,beam.frames/(beam.heavy?12:6));
-      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle=beam.heavy?'#ff4a00':'#ff8a24';ctx.lineWidth=beam.width+(beam.heavy?18:7);ctx.lineCap='round';
-      ctx.shadowColor=beam.heavy?'#ff2d00':'#ff6a00';ctx.shadowBlur=beam.heavy?36:20;ctx.stroke();
-      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle=beam.heavy?'#fff7cf':'#fff0d6';ctx.lineWidth=beam.heavy?10:4;ctx.shadowColor='#fff';ctx.shadowBlur=beam.heavy?18:10;ctx.stroke();
-      ctx.restore();
-    }
+    if(unit.id!=='awakened-darsh') continue;
+    unit.speed=unit.hp>0&&unit.paralyzed>0?0:3;
+    unit.awakenedBaseSpeed=3;
   }
 };
 `;
-    html=html.slice(0,insertion)+ryuAndDarshImplementation+html.slice(insertion);
+    html=html.slice(0,insertion)+darshSpeedFix+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
