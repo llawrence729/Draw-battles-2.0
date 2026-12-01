@@ -19,19 +19,37 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const darshSpeedFix=`
-// Keep Awakened Darsh fast but prevent any time-based movement-speed growth.
-const stepBeforeDarshSpeedFix=step;
+    const darshGrowthEnhancement=`
+// Keep Awakened Darsh at a fixed fast movement speed while scaling health, regeneration, and attack speed faster.
+const stepBeforeDarshGrowthEnhancement=step;
 step=function(){
-  stepBeforeDarshSpeedFix();
-  for(const unit of units){
-    if(unit.id!=='awakened-darsh') continue;
-    unit.speed=unit.hp>0&&unit.paralyzed>0?0:3;
-    unit.awakenedBaseSpeed=3;
+  const darshUnits=units.filter(unit=>unit.id==='awakened-darsh'&&unit.hp>0);
+  for(const unit of darshUnits){
+    if(unit.awakenedDarshBaseCd===undefined) unit.awakenedDarshBaseCd=unit.cd;
+    // Counteract the source's growth-based movement-speed increment before movement is simulated.
+    unit.awakenedBaseSpeed=3-(unit.growth||0)*.05;
+  }
+  stepBeforeDarshGrowthEnhancement();
+  if(!running)return;
+  for(const unit of darshUnits){
+    const growth=unit.growth||0;
+    const applied=unit.awakenedDarshHealthGrowthApplied||0;
+    if(growth>applied){
+      const bonus=(growth-applied)*250;
+      unit.maxHp+=bonus;
+      unit.hp=Math.min(unit.maxHp,unit.hp+bonus);
+      unit.awakenedDarshHealthGrowthApplied=growth;
+    }
+    // Regeneration increases with each growth level.
+    unit.hp=Math.min(unit.maxHp,unit.hp+1+growth*.3);
+    // Lower cooldown means more frequent attacks; cap the reduction to avoid zero cooldown.
+    unit.cd=Math.max(8,unit.awakenedDarshBaseCd*Math.pow(.9,growth));
+    unit.awakenedBaseSpeed=3-growth*.05;
+    unit.speed=unit.paralyzed>0?0:3;
   }
 };
 `;
-    html=html.slice(0,insertion)+darshSpeedFix+html.slice(insertion);
+    html=html.slice(0,insertion)+darshGrowthEnhancement+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
