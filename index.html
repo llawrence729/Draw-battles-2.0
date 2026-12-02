@@ -64,6 +64,56 @@ attack=function(unit,target){
   target.hp=Math.max(0,target.hp-unit.dmg);
   if(typeof spawnParticles==='function') spawnParticles(target.x,target.y,'#1f2937',12,4,22);
 };
+// Give Ryu a clearly visible, full-screen beam that damages every enemy it pierces.
+const ryuTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='ryu');
+if(ryuTemplate) ryuTemplate.range=Math.max(ryuTemplate.range||0,Math.hypot(W,H));
+function ryuBeamEnd(unit,target){
+  let dx=target.x-unit.x,dy=target.y-unit.y;
+  const length=Math.max(1,Math.hypot(dx,dy));dx/=length;dy/=length;
+  const edgeX=dx>0?(W-unit.x)/dx:dx<0?-unit.x/dx:Infinity;
+  const edgeY=dy>0?(H-unit.y)/dy:dy<0?-unit.y/dy:Infinity;
+  const distance=Math.max(0,Math.min(edgeX,edgeY));
+  return{x:unit.x+dx*distance,y:unit.y+dy*distance};
+}
+function ryuDistanceToBeam(px,py,x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
+  const t=length2?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/length2)):0;
+  return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
+}
+const attackBeforeRyuBeam=attack;
+attack=function(unit,target){
+  if(unit.id!=='ryu') return attackBeforeRyuBeam(unit,target);
+  unit.facing=target.x>=unit.x?1:-1;
+  const end=ryuBeamEnd(unit,target);
+  unit.ryuBeam={x1:unit.x,y1:unit.y,x2:end.x,y2:end.y};
+  unit.ryuBeamFrames=10;
+  for(const enemy of units){
+    if(enemy.team===unit.team||enemy.hp<=0) continue;
+    if(ryuDistanceToBeam(enemy.x,enemy.y,unit.x,unit.y,end.x,end.y)<=enemy.size+12){
+      enemy.hp=Math.max(0,enemy.hp-unit.dmg);
+      spawnParticles(enemy.x,enemy.y,'#38bdf8',12,4,20);
+    }
+  }
+  spawnParticles(unit.x,unit.y,'#60a5fa',10,3,18);
+};
+const stepBeforeRyuBeam=step;
+step=function(){
+  for(const unit of units) if(unit.id==='ryu'&&unit.ryuBeamFrames>0) unit.ryuBeamFrames--;
+  stepBeforeRyuBeam();
+};
+const renderBeforeRyuBeam=render;
+render=function(){
+  renderBeforeRyuBeam();
+  for(const unit of units){
+    if(unit.id!=='ryu'||unit.hp<=0||unit.ryuBeamFrames<=0||!unit.ryuBeam) continue;
+    const beam=unit.ryuBeam;
+    ctx.save();ctx.globalAlpha=Math.min(1,unit.ryuBeamFrames/3+.35);
+    ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+    ctx.strokeStyle='#2563eb';ctx.lineWidth=20;ctx.lineCap='round';ctx.shadowColor='#3b82f6';ctx.shadowBlur=28;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
+    ctx.strokeStyle='#dbeafe';ctx.lineWidth=7;ctx.shadowColor='#bfdbfe';ctx.shadowBlur=16;ctx.stroke();ctx.restore();
+  }
+};
 `;
     html=html.slice(0,insertion)+darshNadaEnhancement+html.slice(insertion);
     document.open();document.write(html);document.close();
