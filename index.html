@@ -296,6 +296,63 @@ render=function(){
   for(const unit of units) if(unit) unit.blackFlashUntil=0;
   renderBeforeBlackFlashSuppression();
 };
+// Canada Mantra: a high-health sword fighter with Mantra's stun/knockback and permanent growth.
+if(!CATALOG.special.some(unit=>unit.id==='canada-mantra')){
+  const canadaMantra=make('canada-mantra','Canada Mantra','🍁',18000,95,74,1.15,54,24);
+  canadaMantra.projectileLabel='Sword Slash';
+  CATALOG.special.push(canadaMantra);
+}
+const attackBeforeCanadaMantra=attack;
+attack=function(unit,target){
+  if(unit.id!=='canada-mantra') return attackBeforeCanadaMantra(unit,target);
+  unit.facing=target.x>=unit.x?1:-1;
+  target.hp=Math.max(0,target.hp-unit.dmg);
+  target.paralyzed=Math.max(target.paralyzed||0,90);
+  const dx=target.x-unit.x,dy=target.y-unit.y,distance=Math.max(1,Math.hypot(dx,dy));
+  target.x=Math.max(target.size+12,Math.min(W-target.size-12,target.x+dx/distance*78));
+  target.y=Math.max(target.size+12,Math.min(H-target.size-12,target.y+dy/distance*78));
+  unit.canadaSlashFrames=10;
+  unit.canadaSlashAngle=Math.atan2(dy,dx);
+  spawnParticles(target.x,target.y,'#dc2626',20,5,26);
+  spawnParticles(unit.x,unit.y,'#ef4444',8,3,16);
+};
+const stepBeforeCanadaMantraGrowth=step;
+step=function(){
+  stepBeforeCanadaMantraGrowth();
+  if(!running)return;
+  for(const unit of units){
+    if(unit.id!=='canada-mantra'||unit.hp<=0)continue;
+    unit.canadaGrowthTimer=(unit.canadaGrowthTimer||0)+1;
+    if(unit.canadaGrowthTimer>=60){
+      unit.canadaGrowthTimer=0;
+      unit.canadaGrowth=(unit.canadaGrowth||0)+1;
+      unit.dmg=Math.min(2400,unit.dmg*1.08);
+      const hpGain=Math.min(unit.maxHp*.06,1800);
+      unit.maxHp=Math.min(120000,unit.maxHp+hpGain);
+      unit.hp=Math.min(unit.maxHp,unit.hp+hpGain);
+      unit.canadaRegen=Math.min(35,(unit.canadaRegen||1)+.65);
+      unit.canadaBaseCd=unit.canadaBaseCd||unit.cd;
+      unit.cd=Math.max(10,unit.canadaBaseCd*Math.pow(.93,unit.canadaGrowth));
+    }
+    unit.hp=Math.min(unit.maxHp,unit.hp+(unit.canadaRegen||1));
+    if(unit.canadaSlashFrames>0)unit.canadaSlashFrames--;
+  }
+};
+const renderBeforeCanadaMantra=render;
+render=function(){
+  renderBeforeCanadaMantra();
+  for(const unit of units){
+    if(unit.id!=='canada-mantra'||unit.hp<=0||unit.canadaSlashFrames<=0)continue;
+    const angle=unit.canadaSlashAngle||0;
+    ctx.save();ctx.translate(unit.x,unit.y);ctx.rotate(angle);
+    ctx.globalAlpha=Math.min(1,unit.canadaSlashFrames/4+.2);
+    ctx.strokeStyle='#f8fafc';ctx.lineWidth=5;ctx.lineCap='round';ctx.shadowColor='#ef4444';ctx.shadowBlur=14;
+    ctx.beginPath();ctx.moveTo(5,-unit.size*.85);ctx.lineTo(unit.size+28,unit.size*.45);ctx.stroke();
+    ctx.strokeStyle='#9ca3af';ctx.lineWidth=2;ctx.shadowBlur=0;
+    ctx.beginPath();ctx.moveTo(5,-unit.size*.85);ctx.lineTo(unit.size+28,unit.size*.45);ctx.stroke();
+    ctx.restore();
+  }
+};
 `;
     html=html.slice(0,insertion)+darshNadaKaiEnhancement+html.slice(insertion);
     document.open();document.write(html);document.close();
