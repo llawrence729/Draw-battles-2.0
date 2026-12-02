@@ -191,7 +191,6 @@ step=function(){
   for(let i=projectiles.length-1;i>=0;i--){
     const projectile=projectiles[i];
     if(!projectile.piercing) continue;
-    let removed=false;
     for(const enemy of units){
       if(enemy.team===projectile.team||enemy.hp<=0||projectile.hitUnits.has(enemy)) continue;
       if(Math.hypot(enemy.x-projectile.x,enemy.y-projectile.y)<=enemy.size+projectile.radius){
@@ -200,8 +199,47 @@ step=function(){
         spawnParticles(enemy.x,enemy.y,'#f97316',10,4,18);
       }
     }
-    if(projectile.x<0||projectile.x>W||projectile.y<0||projectile.y>H||projectile.life<=0){
-      projectiles.splice(i,1);removed=true;
+    if(projectile.x<0||projectile.x>W||projectile.y<0||projectile.y>H||projectile.life<=0) projectiles.splice(i,1);
+  }
+};
+// Periodically find a safe arena location that maximizes distance from the closest enemy, then head toward it.
+function kaiFarthestSafePoint(unit,enemies){
+  const margin=unit.size+20,columns=16,rows=10;
+  let best=null,bestScore=-Infinity;
+  for(let column=0;column<=columns;column++){
+    const x=margin+(W-2*margin)*column/columns;
+    for(let row=0;row<=rows;row++){
+      const y=margin+(H-2*margin)*row/rows;
+      if(terrains.some(obstacle=>obstacle.solid&&Math.hypot(x-obstacle.x,y-obstacle.y)<obstacle.size+unit.size+8)) continue;
+      const nearestEnemyDistance=Math.min(...enemies.map(enemy=>Math.hypot(x-enemy.x,y-enemy.y)));
+      const wallClearance=Math.min(x,W-x,y,H-y);
+      const score=nearestEnemyDistance+wallClearance*.08;
+      if(score>bestScore){bestScore=score;best={x,y};}
+    }
+  }
+  return best;
+}
+const stepBeforeKaiFarthestPoint=step;
+step=function(){
+  stepBeforeKaiFarthestPoint();
+  if(!running)return;
+  for(const unit of units){
+    if(unit.id!=='kai'||unit.hp<=0||unit.paralyzed>0) continue;
+    const enemies=units.filter(other=>other.team!==unit.team&&other.hp>0);
+    if(!enemies.length) continue;
+    unit.kaiFarthestGoalTimer=(unit.kaiFarthestGoalTimer||0)-1;
+    if(unit.kaiFarthestGoalTimer<=0||!unit.kaiFarthestGoal){
+      unit.kaiFarthestGoal=kaiFarthestSafePoint(unit,enemies);
+      unit.kaiFarthestGoalTimer=12;
+    }
+    const goal=unit.kaiFarthestGoal;
+    if(!goal) continue;
+    const dx=goal.x-unit.x,dy=goal.y-unit.y,distance=Math.hypot(dx,dy);
+    if(distance>3){
+      const speed=5.5+Math.min(3,(unit.dmg-120)/250);
+      unit.x+=dx/distance*Math.min(speed,distance);
+      unit.y+=dy/distance*Math.min(speed,distance);
+      unit.facing=dx>=0?1:-1;
     }
   }
 };
