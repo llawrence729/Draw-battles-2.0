@@ -19,7 +19,7 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const darshNadaEnhancement=`
+    const darshNadaKaiEnhancement=`
 // Keep Awakened Darsh at a fixed fast movement speed while scaling health, regeneration, and attack speed faster.
 const stepBeforeDarshGrowthEnhancement=step;
 step=function(){
@@ -131,8 +131,82 @@ render=function(){
     }
   }
 };
+// Kai retreats intelligently instead of following one straight vector into walls.
+function kaiRetreatScore(x,y,threat){
+  const margin=20;
+  if(x<margin||x>W-margin||y<margin||y>H-margin) return -Infinity;
+  const threatDistance=Math.hypot(x-threat.x,y-threat.y);
+  const arenaSpace=Math.min(x,W-x,y,H-y);
+  let score=threatDistance*3+arenaSpace*.55;
+  for(const obstacle of terrains){
+    if(obstacle.solid&&Math.hypot(x-obstacle.x,y-obstacle.y)<obstacle.size+18) score-=180;
+  }
+  return score;
+}
+const stepBeforeKaiSmarter=step;
+step=function(){
+  stepBeforeKaiSmarter();
+  if(!running)return;
+  for(const unit of units){
+    if(unit.id!=='kai'||unit.hp<=0||unit.paralyzed>0) continue;
+    const threat=nearest(units,unit.x,unit.y,other=>other.team!==unit.team&&other.hp>0);
+    if(!threat) continue;
+    const retreatSpeed=5.5+Math.min(3,(unit.dmg-120)/250);
+    let best=null,bestScore=-Infinity;
+    for(let angle=0;angle<Math.PI*2;angle+=Math.PI/12){
+      for(const distance of [retreatSpeed*2.5,retreatSpeed*5,retreatSpeed*8]){
+        const x=Math.max(unit.size+12,Math.min(W-unit.size-12,unit.x+Math.cos(angle)*distance));
+        const y=Math.max(unit.size+12,Math.min(H-unit.size-12,unit.y+Math.sin(angle)*distance));
+        const score=kaiRetreatScore(x,y,threat);
+        if(score>bestScore){bestScore=score;best={x,y};}
+      }
+    }
+    if(best){
+      const dx=best.x-unit.x,dy=best.y-unit.y,distance=Math.hypot(dx,dy);
+      if(distance>0){
+        unit.x+=dx/distance*Math.min(retreatSpeed,distance);
+        unit.y+=dy/distance*Math.min(retreatSpeed,distance);
+      }
+      unit.facing=(threat.x>=unit.x)?-1:1;
+    }
+  }
+};
+// Basketballs pierce through enemies and only expire at arena edges or after a safe lifetime.
+if(typeof projectileStats==='object') projectileStats.basketball=[12,18,'#f97316',0,false];
+const fireBeforeKaiPiercing=fire;
+fire=function(unit,target){
+  fireBeforeKaiPiercing(unit,target);
+  if(unit.id==='kai'){
+    const projectile=projectiles[projectiles.length-1];
+    if(projectile){
+      projectile.piercing=true;
+      projectile.piercedTeams=new Set([unit.team]);
+      projectile.hitUnits=new Set();
+    }
+  }
+};
+const stepBeforeKaiPiercing=step;
+step=function(){
+  stepBeforeKaiPiercing();
+  for(let i=projectiles.length-1;i>=0;i--){
+    const projectile=projectiles[i];
+    if(!projectile.piercing) continue;
+    let removed=false;
+    for(const enemy of units){
+      if(enemy.team===projectile.team||enemy.hp<=0||projectile.hitUnits.has(enemy)) continue;
+      if(Math.hypot(enemy.x-projectile.x,enemy.y-projectile.y)<=enemy.size+projectile.radius){
+        projectile.hitUnits.add(enemy);
+        enemy.hp=Math.max(0,enemy.hp-projectile.damage);
+        spawnParticles(enemy.x,enemy.y,'#f97316',10,4,18);
+      }
+    }
+    if(projectile.x<0||projectile.x>W||projectile.y<0||projectile.y>H||projectile.life<=0){
+      projectiles.splice(i,1);removed=true;
+    }
+  }
+};
 `;
-    html=html.slice(0,insertion)+darshNadaEnhancement+html.slice(insertion);
+    html=html.slice(0,insertion)+darshNadaKaiEnhancement+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
