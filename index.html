@@ -11,350 +11,78 @@
 <p id="load-error" hidden>Battle Draw could not be loaded. Please check your internet connection and reload.</p>
 <script>
 (async()=>{
-  const loaderUrl='https://raw.githubusercontent.com/llawrence729/Draw-battles-2.0/333e417318cfb496c78b8a195386a8f00195a209/index.html';
+  const sourceUrl='https://raw.githubusercontent.com/llawrence729/Draw-battles-2.0/42b3cf1ca8c2bfa5694f864d6b9c6b9ebbbe1db5/index.html';
   try{
-    const response=await fetch(loaderUrl);
+    const response=await fetch(sourceUrl);
     if(!response.ok) throw new Error('Current game source unavailable');
     let html=await response.text();
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const darshNadaKaiEnhancement=`
-// Keep Awakened Darsh at a fixed fast movement speed while scaling health, regeneration, and attack speed faster.
-const stepBeforeDarshGrowthEnhancement=step;
-step=function(){
-  const darshUnits=units.filter(unit=>unit.id==='awakened-darsh'&&unit.hp>0);
-  for(const unit of darshUnits){
-    if(unit.awakenedDarshBaseCd===undefined) unit.awakenedDarshBaseCd=unit.cd;
-    unit.awakenedBaseSpeed=3-(unit.growth||0)*.05;
-  }
-  stepBeforeDarshGrowthEnhancement();
-  if(!running)return;
-  for(const unit of darshUnits){
-    const growth=unit.growth||0;
-    const applied=unit.awakenedDarshHealthGrowthApplied||0;
-    if(growth>applied){
-      const bonus=(growth-applied)*250;
-      unit.maxHp+=bonus;
-      unit.hp=Math.min(unit.maxHp,unit.hp+bonus);
-      unit.awakenedDarshHealthGrowthApplied=growth;
-    }
-    unit.hp=Math.min(unit.maxHp,unit.hp+1+growth*.3);
-    unit.cd=Math.max(8,unit.awakenedDarshBaseCd*Math.pow(.9,growth));
-    unit.awakenedBaseSpeed=3-growth*.05;
-    unit.speed=unit.paralyzed>0?0:3;
-  }
-};
-// Keep only Evolved Nada in the Animals category.
-if(Array.isArray(CATALOG.jjk)){
-  const evolvedNadaIndex=CATALOG.jjk.findIndex(unit=>unit.id==='evolved-nada');
-  if(evolvedNadaIndex>=0){
-    const evolvedNada=CATALOG.jjk[evolvedNadaIndex];
-    CATALOG.jjk.splice(evolvedNadaIndex,1);
-    if(Array.isArray(CATALOG.animals)&&!CATALOG.animals.some(unit=>unit.id==='evolved-nada')) CATALOG.animals.push(evolvedNada);
-  }
-}
-// Make Evolved Nada melee-only without changing her damage or decay behavior.
-const evolvedNadaTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='evolved-nada');
-if(evolvedNadaTemplate){evolvedNadaTemplate.range=62;evolvedNadaTemplate.proj='';}
-const attackBeforeEvolvedNadaMelee=attack;
+    const canadaSwordUpdate=`
+// Canada Mantra: faster movement and a forward, piercing sword arc.
+const canadaTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='canada-mantra');
+if(canadaTemplate){canadaTemplate.speed=3.8;canadaTemplate.cd=28;canadaTemplate.range=105;}
+const attackBeforeCanadaSword=attack;
 attack=function(unit,target){
-  if(unit.id!=='evolved-nada') return attackBeforeEvolvedNadaMelee(unit,target);
-  unit.facing=target.x>=unit.x?1:-1;
-  target.hp=Math.max(0,target.hp-unit.dmg);
-  if(typeof spawnParticles==='function') spawnParticles(target.x,target.y,'#1f2937',12,4,22);
-};
-// Ryu fires three quick piercing beams followed by a giant, high-damage beam.
-const ryuTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='ryu');
-if(ryuTemplate) ryuTemplate.range=Math.max(ryuTemplate.range||0,Math.hypot(W,H));
-function ryuBeamEnd(unit,target){
-  let dx=target.x-unit.x,dy=target.y-unit.y;
-  const length=Math.max(1,Math.hypot(dx,dy));dx/=length;dy/=length;
-  const edgeX=dx>0?(W-unit.x)/dx:dx<0?-unit.x/dx:Infinity;
-  const edgeY=dy>0?(H-unit.y)/dy:dy<0?-unit.y/dy:Infinity;
-  const distance=Math.max(0,Math.min(edgeX,edgeY));
-  return{x:unit.x+dx*distance,y:unit.y+dy*distance};
-}
-function ryuDistanceToBeam(px,py,x1,y1,x2,y2){
-  const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
-  const t=length2?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/length2)):0;
-  return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
-}
-function ryuFireBeam(unit,target,damage,width,frames,color,giant=false){
-  unit.facing=target.x>=unit.x?1:-1;
-  const end=ryuBeamEnd(unit,target);
-  unit.ryuBeams=unit.ryuBeams||[];
-  unit.ryuBeams.push({x1:unit.x,y1:unit.y,x2:end.x,y2:end.y,width,frames,maxFrames:frames,color,giant});
-  if(unit.ryuBeams.length>8) unit.ryuBeams.shift();
-  for(const enemy of units){
-    if(enemy.team===unit.team||enemy.hp<=0) continue;
-    if(ryuDistanceToBeam(enemy.x,enemy.y,unit.x,unit.y,end.x,end.y)<=enemy.size+width*.45){
-      enemy.hp=Math.max(0,enemy.hp-damage);
-      spawnParticles(enemy.x,enemy.y,giant?'#facc15':color,giant?28:12,giant?8:4,giant?32:20);
-    }
-  }
-  spawnParticles(unit.x,unit.y,color,giant?32:12,giant?8:4,giant?32:18);
-}
-const attackBeforeRyuBeam=attack;
-attack=function(unit,target){
-  if(unit.id!=='ryu') return attackBeforeRyuBeam(unit,target);
-  unit.ryuShotCount=(unit.ryuShotCount||0)+1;
-  if(unit.ryuShotCount>3){
-    ryuFireBeam(unit,target,unit.dmg*25,54,32,'#facc15',true);
-    unit.ryuShotCount=0;
-  }else{
-    ryuFireBeam(unit,target,unit.dmg*.65,12,8,'#60a5fa');
-  }
-};
-const stepBeforeRyuBeam=step;
-step=function(){
-  for(const unit of units){
-    if(unit.id!=='ryu'||!unit.ryuBeams) continue;
-    for(const beam of unit.ryuBeams) beam.frames--;
-    unit.ryuBeams=unit.ryuBeams.filter(beam=>beam.frames>0);
-  }
-  stepBeforeRyuBeam();
-};
-const renderBeforeRyuBeam=render;
-render=function(){
-  renderBeforeRyuBeam();
-  for(const unit of units){
-    if(unit.id!=='ryu'||unit.hp<=0||!unit.ryuBeams) continue;
-    for(const beam of unit.ryuBeams){
-      ctx.save();ctx.globalAlpha=Math.min(1,beam.frames/3+.35);
-      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle=beam.giant?'#1d4ed8':'#2563eb';ctx.lineWidth=beam.width;ctx.lineCap='round';
-      ctx.shadowColor=beam.giant?'#facc15':beam.color;ctx.shadowBlur=beam.giant?42:24;ctx.stroke();
-      ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle=beam.giant?'#fff7ae':'#dbeafe';ctx.lineWidth=beam.giant?12:4;
-      ctx.shadowColor='#ffffff';ctx.shadowBlur=beam.giant?28:12;ctx.stroke();ctx.restore();
-    }
-  }
-};
-// Kai retreats intelligently instead of following one straight vector into walls.
-function kaiRetreatScore(x,y,threat){
-  const margin=20;
-  if(x<margin||x>W-margin||y<margin||y>H-margin) return -Infinity;
-  const threatDistance=Math.hypot(x-threat.x,y-threat.y);
-  const arenaSpace=Math.min(x,W-x,y,H-y);
-  let score=threatDistance*3+arenaSpace*.55;
-  for(const obstacle of terrains){
-    if(obstacle.solid&&Math.hypot(x-obstacle.x,y-obstacle.y)<obstacle.size+18) score-=180;
-  }
-  return score;
-}
-const stepBeforeKaiSmarter=step;
-step=function(){
-  stepBeforeKaiSmarter();
-  if(!running)return;
-  for(const unit of units){
-    if(unit.id!=='kai'||unit.hp<=0||unit.paralyzed>0) continue;
-    const threat=nearest(units,unit.x,unit.y,other=>other.team!==unit.team&&other.hp>0);
-    if(!threat) continue;
-    const retreatSpeed=5.5+Math.min(3,(unit.dmg-120)/250);
-    let best=null,bestScore=-Infinity;
-    for(let angle=0;angle<Math.PI*2;angle+=Math.PI/12){
-      for(const distance of [retreatSpeed*2.5,retreatSpeed*5,retreatSpeed*8]){
-        const x=Math.max(unit.size+12,Math.min(W-unit.size-12,unit.x+Math.cos(angle)*distance));
-        const y=Math.max(unit.size+12,Math.min(H-unit.size-12,unit.y+Math.sin(angle)*distance));
-        const score=kaiRetreatScore(x,y,threat);
-        if(score>bestScore){bestScore=score;best={x,y};}
-      }
-    }
-    if(best){
-      const dx=best.x-unit.x,dy=best.y-unit.y,distance=Math.hypot(dx,dy);
-      if(distance>0){
-        unit.x+=dx/distance*Math.min(retreatSpeed,distance);
-        unit.y+=dy/distance*Math.min(retreatSpeed,distance);
-      }
-      unit.facing=(threat.x>=unit.x)?-1:1;
-    }
-  }
-};
-// Basketballs pierce through enemies and only expire at arena edges or after a safe lifetime.
-if(typeof projectileStats==='object') projectileStats.basketball=[12,18,'#f97316',0,false];
-const fireBeforeKaiPiercing=fire;
-fire=function(unit,target){
-  fireBeforeKaiPiercing(unit,target);
-  if(unit.id==='kai'){
-    const projectile=projectiles[projectiles.length-1];
-    if(projectile){
-      projectile.piercing=true;
-      projectile.piercedTeams=new Set([unit.team]);
-      projectile.hitUnits=new Set();
-    }
-  }
-};
-const stepBeforeKaiPiercing=step;
-step=function(){
-  stepBeforeKaiPiercing();
-  for(let i=projectiles.length-1;i>=0;i--){
-    const projectile=projectiles[i];
-    if(!projectile.piercing) continue;
-    for(const enemy of units){
-      if(enemy.team===projectile.team||enemy.hp<=0||projectile.hitUnits.has(enemy)) continue;
-      if(Math.hypot(enemy.x-projectile.x,enemy.y-projectile.y)<=enemy.size+projectile.radius){
-        projectile.hitUnits.add(enemy);
-        enemy.hp=Math.max(0,enemy.hp-projectile.damage);
-        spawnParticles(enemy.x,enemy.y,'#f97316',10,4,18);
-      }
-    }
-    if(projectile.x<0||projectile.x>W||projectile.y<0||projectile.y>H||projectile.life<=0) projectiles.splice(i,1);
-  }
-};
-// Periodically find a safe arena location that maximizes distance from the closest enemy, then head toward it.
-function kaiFarthestSafePoint(unit,enemies){
-  const margin=unit.size+20,columns=16,rows=10;
-  let best=null,bestScore=-Infinity;
-  for(let column=0;column<=columns;column++){
-    const x=margin+(W-2*margin)*column/columns;
-    for(let row=0;row<=rows;row++){
-      const y=margin+(H-2*margin)*row/rows;
-      if(terrains.some(obstacle=>obstacle.solid&&Math.hypot(x-obstacle.x,y-obstacle.y)<obstacle.size+unit.size+8)) continue;
-      const nearestEnemyDistance=Math.min(...enemies.map(enemy=>Math.hypot(x-enemy.x,y-enemy.y)));
-      const wallClearance=Math.min(x,W-x,y,H-y);
-      const score=nearestEnemyDistance+wallClearance*.08;
-      if(score>bestScore){bestScore=score;best={x,y};}
-    }
-  }
-  return best;
-}
-const stepBeforeKaiFarthestPoint=step;
-step=function(){
-  stepBeforeKaiFarthestPoint();
-  if(!running)return;
-  for(const unit of units){
-    if(unit.id!=='kai'||unit.hp<=0||unit.paralyzed>0) continue;
-    const enemies=units.filter(other=>other.team!==unit.team&&other.hp>0);
-    if(!enemies.length) continue;
-    unit.kaiFarthestGoalTimer=(unit.kaiFarthestGoalTimer||0)-1;
-    if(unit.kaiFarthestGoalTimer<=0||!unit.kaiFarthestGoal){
-      unit.kaiFarthestGoal=kaiFarthestSafePoint(unit,enemies);
-      unit.kaiFarthestGoalTimer=12;
-    }
-    const goal=unit.kaiFarthestGoal;
-    if(!goal) continue;
-    const dx=goal.x-unit.x,dy=goal.y-unit.y,distance=Math.hypot(dx,dy);
-    if(distance>3){
-      const speed=5.5+Math.min(3,(unit.dmg-120)/250);
-      unit.x+=dx/distance*Math.min(speed,distance);
-      unit.y+=dy/distance*Math.min(speed,distance);
-      unit.facing=dx>=0?1:-1;
-    }
-  }
-};
-// Kai launches larger, stronger basketballs that pass through every enemy without stopping.
-const kaiPiercingBalls=[];
-const attackBeforeKaiLargeBall=attack;
-attack=function(unit,target){
-  if(unit.id!=='kai') return attackBeforeKaiLargeBall(unit,target);
-  const dx=target.x-unit.x,dy=target.y-unit.y,distance=Math.max(1,Math.hypot(dx,dy));
-  const speed=13;
+  if(unit.id!=='canada-mantra')return attackBeforeCanadaSword(unit,target);
+  const dx=target.x-unit.x,dy=target.y-unit.y,length=Math.max(1,Math.hypot(dx,dy));
   unit.facing=dx>=0?1:-1;
-  kaiPiercingBalls.push({x:unit.x,y:unit.y,px:unit.x,py:unit.y,vx:dx/distance*speed,vy:dy/distance*speed,
-    team:unit.team,damage:unit.dmg*1.5,radius:24,life:Math.ceil(Math.hypot(W,H)/speed)+10,hitUnits:new Set()});
-  spawnParticles(unit.x,unit.y,'#f97316',14,4,20);
+  unit.canadaSwordAngle=Math.atan2(dy,dx);
+  unit.canadaSwordFrames=12;
+  unit.canadaSwordHit=new Set();
 };
-function kaiSegmentDistance(px,py,x1,y1,x2,y2){
+function canadaSwordDistance(px,py,x1,y1,x2,y2){
   const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
   const t=length2?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/length2)):0;
   return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
 }
-const stepBeforeKaiLargeBall=step;
+const stepBeforeCanadaSword=step;
 step=function(){
-  stepBeforeKaiLargeBall();
-  for(let i=kaiPiercingBalls.length-1;i>=0;i--){
-    const ball=kaiPiercingBalls[i];
-    ball.px=ball.x;ball.py=ball.y;ball.x+=ball.vx;ball.y+=ball.vy;ball.life--;
-    for(const enemy of units){
-      if(enemy.team===ball.team||enemy.hp<=0||ball.hitUnits.has(enemy)) continue;
-      if(kaiSegmentDistance(enemy.x,enemy.y,ball.px,ball.py,ball.x,ball.y)<=enemy.size+ball.radius){
-        ball.hitUnits.add(enemy);enemy.hp=Math.max(0,enemy.hp-ball.damage);
-        spawnParticles(enemy.x,enemy.y,'#f97316',14,5,20);
-      }
-    }
-    if(ball.life<=0||ball.x<-ball.radius||ball.x>W+ball.radius||ball.y<-ball.radius||ball.y>H+ball.radius) kaiPiercingBalls.splice(i,1);
-  }
-};
-const renderBeforeKaiLargeBall=render;
-render=function(){
-  renderBeforeKaiLargeBall();
-  for(const ball of kaiPiercingBalls){
-    ctx.save();ctx.translate(ball.x,ball.y);ctx.rotate(Math.atan2(ball.vy,ball.vx));
-    ctx.shadowColor='#f97316';ctx.shadowBlur=12;ctx.fillStyle='#f97316';ctx.strokeStyle='#7c2d12';ctx.lineWidth=3;
-    ctx.beginPath();ctx.arc(0,0,ball.radius,0,Math.PI*2);ctx.fill();ctx.stroke();
-    ctx.shadowBlur=0;ctx.strokeStyle='#ffedd5';ctx.lineWidth=2.5;
-    ctx.beginPath();ctx.moveTo(-ball.radius*.85,0);ctx.quadraticCurveTo(0,-ball.radius*.35,ball.radius*.85,0);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(0,-ball.radius*.85);ctx.quadraticCurveTo(-ball.radius*.35,0,0,ball.radius*.85);ctx.stroke();ctx.restore();
-  }
-};
-if(typeof clearBtn!=='undefined') clearBtn.addEventListener('click',()=>{kaiPiercingBalls.length=0;});
-// Suppress the full-screen Black Flash overlay without changing its attack damage or other effects.
-const renderBeforeBlackFlashSuppression=render;
-render=function(){
-  if(typeof window!=='undefined') window.blackFlashUntil=0;
-  for(const unit of units) if(unit) unit.blackFlashUntil=0;
-  renderBeforeBlackFlashSuppression();
-};
-// Canada Mantra: a high-health sword fighter with Mantra's stun/knockback and permanent growth.
-if(!CATALOG.special.some(unit=>unit.id==='canada-mantra')){
-  const canadaMantra=make('canada-mantra','Canada Mantra','🍁',18000,95,74,1.15,54,24);
-  canadaMantra.projectileLabel='Sword Slash';
-  CATALOG.special.push(canadaMantra);
-}
-const attackBeforeCanadaMantra=attack;
-attack=function(unit,target){
-  if(unit.id!=='canada-mantra') return attackBeforeCanadaMantra(unit,target);
-  unit.facing=target.x>=unit.x?1:-1;
-  target.hp=Math.max(0,target.hp-unit.dmg);
-  target.paralyzed=Math.max(target.paralyzed||0,90);
-  const dx=target.x-unit.x,dy=target.y-unit.y,distance=Math.max(1,Math.hypot(dx,dy));
-  target.x=Math.max(target.size+12,Math.min(W-target.size-12,target.x+dx/distance*78));
-  target.y=Math.max(target.size+12,Math.min(H-target.size-12,target.y+dy/distance*78));
-  unit.canadaSlashFrames=10;
-  unit.canadaSlashAngle=Math.atan2(dy,dx);
-  spawnParticles(target.x,target.y,'#dc2626',20,5,26);
-  spawnParticles(unit.x,unit.y,'#ef4444',8,3,16);
-};
-const stepBeforeCanadaMantraGrowth=step;
-step=function(){
-  stepBeforeCanadaMantraGrowth();
+  stepBeforeCanadaSword();
   if(!running)return;
   for(const unit of units){
     if(unit.id!=='canada-mantra'||unit.hp<=0)continue;
-    unit.canadaGrowthTimer=(unit.canadaGrowthTimer||0)+1;
-    if(unit.canadaGrowthTimer>=60){
-      unit.canadaGrowthTimer=0;
-      unit.canadaGrowth=(unit.canadaGrowth||0)+1;
-      unit.dmg=Math.min(2400,unit.dmg*1.08);
-      const hpGain=Math.min(unit.maxHp*.06,1800);
-      unit.maxHp=Math.min(120000,unit.maxHp+hpGain);
-      unit.hp=Math.min(unit.maxHp,unit.hp+hpGain);
-      unit.canadaRegen=Math.min(35,(unit.canadaRegen||1)+.65);
-      unit.canadaBaseCd=unit.canadaBaseCd||unit.cd;
-      unit.cd=Math.max(10,unit.canadaBaseCd*Math.pow(.93,unit.canadaGrowth));
+    unit.speed=unit.paralyzed>0?0:Math.max(unit.speed||0,3.8);
+    if(unit.canadaSwordFrames>0)unit.canadaSwordFrames--;
+    if(unit.canadaSwordFrames>0&&unit.canadaSwordHit){
+      const progress=(12-unit.canadaSwordFrames)/11;
+      const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.05;
+      const startX=unit.x+Math.cos(angle)*unit.size*.2;
+      const startY=unit.y+Math.sin(angle)*unit.size*.2;
+      const endX=unit.x+Math.cos(angle)*(unit.size+56);
+      const endY=unit.y+Math.sin(angle)*(unit.size+56);
+      for(const enemy of units){
+        if(enemy.team===unit.team||enemy.hp<=0||unit.canadaSwordHit.has(enemy))continue;
+        if(canadaSwordDistance(enemy.x,enemy.y,startX,startY,endX,endY)<=enemy.size+9){
+          unit.canadaSwordHit.add(enemy);
+          enemy.hp=Math.max(0,enemy.hp-unit.dmg);
+          enemy.paralyzed=Math.max(enemy.paralyzed||0,60);
+          spawnParticles(enemy.x,enemy.y,'#ef4444',12,5,20);
+        }
+      }
     }
-    unit.hp=Math.min(unit.maxHp,unit.hp+(unit.canadaRegen||1));
-    if(unit.canadaSlashFrames>0)unit.canadaSlashFrames--;
   }
 };
-const renderBeforeCanadaMantra=render;
+const renderBeforeCanadaSword=render;
 render=function(){
-  renderBeforeCanadaMantra();
+  renderBeforeCanadaSword();
   for(const unit of units){
-    if(unit.id!=='canada-mantra'||unit.hp<=0||unit.canadaSlashFrames<=0)continue;
-    const angle=unit.canadaSlashAngle||0;
-    ctx.save();ctx.translate(unit.x,unit.y);ctx.rotate(angle);
-    ctx.globalAlpha=Math.min(1,unit.canadaSlashFrames/4+.2);
-    ctx.strokeStyle='#f8fafc';ctx.lineWidth=5;ctx.lineCap='round';ctx.shadowColor='#ef4444';ctx.shadowBlur=14;
-    ctx.beginPath();ctx.moveTo(5,-unit.size*.85);ctx.lineTo(unit.size+28,unit.size*.45);ctx.stroke();
-    ctx.strokeStyle='#9ca3af';ctx.lineWidth=2;ctx.shadowBlur=0;
-    ctx.beginPath();ctx.moveTo(5,-unit.size*.85);ctx.lineTo(unit.size+28,unit.size*.45);ctx.stroke();
-    ctx.restore();
+    if(unit.id!=='canada-mantra'||unit.hp<=0||unit.canadaSwordFrames<=0)continue;
+    const progress=(12-unit.canadaSwordFrames)/11;
+    const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.05;
+    const reach=unit.size+56;
+    ctx.save();ctx.globalAlpha=Math.min(1,unit.canadaSwordFrames/3+.2);ctx.lineCap='round';
+    ctx.strokeStyle='#f8fafc';ctx.lineWidth=7;ctx.shadowColor='#ef4444';ctx.shadowBlur=16;
+    ctx.beginPath();ctx.moveTo(unit.x+Math.cos(angle)*unit.size*.2,unit.y+Math.sin(angle)*unit.size*.2);
+    ctx.lineTo(unit.x+Math.cos(angle)*reach,unit.y+Math.sin(angle)*reach);ctx.stroke();
+    ctx.shadowBlur=0;ctx.strokeStyle='#991b1b';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(unit.x+Math.cos(angle)*unit.size*.2,unit.y+Math.sin(angle)*unit.size*.2);
+    ctx.lineTo(unit.x+Math.cos(angle)*reach,unit.y+Math.sin(angle)*reach);ctx.stroke();ctx.restore();
   }
 };
 `;
-    html=html.slice(0,insertion)+darshNadaKaiEnhancement+html.slice(insertion);
+    html=html.slice(0,insertion)+canadaSwordUpdate+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
