@@ -243,6 +243,52 @@ step=function(){
     }
   }
 };
+// Kai launches larger, stronger basketballs that pass through every enemy without stopping.
+const kaiPiercingBalls=[];
+const attackBeforeKaiLargeBall=attack;
+attack=function(unit,target){
+  if(unit.id!=='kai') return attackBeforeKaiLargeBall(unit,target);
+  const dx=target.x-unit.x,dy=target.y-unit.y,distance=Math.max(1,Math.hypot(dx,dy));
+  const speed=13;
+  unit.facing=dx>=0?1:-1;
+  kaiPiercingBalls.push({x:unit.x,y:unit.y,px:unit.x,py:unit.y,vx:dx/distance*speed,vy:dy/distance*speed,
+    team:unit.team,damage:unit.dmg*1.5,radius:24,life:Math.ceil(Math.hypot(W,H)/speed)+10,hitUnits:new Set()});
+  spawnParticles(unit.x,unit.y,'#f97316',14,4,20);
+};
+function kaiSegmentDistance(px,py,x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
+  const t=length2?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/length2)):0;
+  return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
+}
+const stepBeforeKaiLargeBall=step;
+step=function(){
+  stepBeforeKaiLargeBall();
+  for(let i=kaiPiercingBalls.length-1;i>=0;i--){
+    const ball=kaiPiercingBalls[i];
+    ball.px=ball.x;ball.py=ball.y;ball.x+=ball.vx;ball.y+=ball.vy;ball.life--;
+    for(const enemy of units){
+      if(enemy.team===ball.team||enemy.hp<=0||ball.hitUnits.has(enemy)) continue;
+      if(kaiSegmentDistance(enemy.x,enemy.y,ball.px,ball.py,ball.x,ball.y)<=enemy.size+ball.radius){
+        ball.hitUnits.add(enemy);enemy.hp=Math.max(0,enemy.hp-ball.damage);
+        spawnParticles(enemy.x,enemy.y,'#f97316',14,5,20);
+      }
+    }
+    if(ball.life<=0||ball.x<-ball.radius||ball.x>W+ball.radius||ball.y<-ball.radius||ball.y>H+ball.radius) kaiPiercingBalls.splice(i,1);
+  }
+};
+const renderBeforeKaiLargeBall=render;
+render=function(){
+  renderBeforeKaiLargeBall();
+  for(const ball of kaiPiercingBalls){
+    ctx.save();ctx.translate(ball.x,ball.y);ctx.rotate(Math.atan2(ball.vy,ball.vx));
+    ctx.shadowColor='#f97316';ctx.shadowBlur=12;ctx.fillStyle='#f97316';ctx.strokeStyle='#7c2d12';ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(0,0,ball.radius,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.shadowBlur=0;ctx.strokeStyle='#ffedd5';ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.moveTo(-ball.radius*.85,0);ctx.quadraticCurveTo(0,-ball.radius*.35,ball.radius*.85,0);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,-ball.radius*.85);ctx.quadraticCurveTo(-ball.radius*.35,0,0,ball.radius*.85);ctx.stroke();ctx.restore();
+  }
+};
+if(typeof clearBtn!=='undefined') clearBtn.addEventListener('click',()=>{kaiPiercingBalls.length=0;});
 `;
     html=html.slice(0,insertion)+darshNadaKaiEnhancement+html.slice(insertion);
     document.open();document.write(html);document.close();
