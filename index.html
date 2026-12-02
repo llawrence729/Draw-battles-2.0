@@ -64,7 +64,7 @@ attack=function(unit,target){
   target.hp=Math.max(0,target.hp-unit.dmg);
   if(typeof spawnParticles==='function') spawnParticles(target.x,target.y,'#1f2937',12,4,22);
 };
-// Ryu fires three quick small piercing beams, then a giant beam that deals massive damage.
+// Ryu fires three quick piercing beams followed by a giant, high-damage beam.
 const ryuTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='ryu');
 if(ryuTemplate) ryuTemplate.range=Math.max(ryuTemplate.range||0,Math.hypot(W,H));
 function ryuBeamEnd(unit,target){
@@ -80,30 +80,30 @@ function ryuDistanceToBeam(px,py,x1,y1,x2,y2){
   const t=length2?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/length2)):0;
   return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
 }
-function ryuFireBeam(unit,target,damage,width,frames,color){
+function ryuFireBeam(unit,target,damage,width,frames,color,giant=false){
   unit.facing=target.x>=unit.x?1:-1;
   const end=ryuBeamEnd(unit,target);
   unit.ryuBeams=unit.ryuBeams||[];
-  unit.ryuBeams.push({x1:unit.x,y1:unit.y,x2:end.x,y2:end.y,width,frames,maxFrames:frames,color,giant:width>=40});
+  unit.ryuBeams.push({x1:unit.x,y1:unit.y,x2:end.x,y2:end.y,width,frames,maxFrames:frames,color,giant});
   if(unit.ryuBeams.length>8) unit.ryuBeams.shift();
   for(const enemy of units){
     if(enemy.team===unit.team||enemy.hp<=0) continue;
     if(ryuDistanceToBeam(enemy.x,enemy.y,unit.x,unit.y,end.x,end.y)<=enemy.size+width*.45){
       enemy.hp=Math.max(0,enemy.hp-damage);
-      spawnParticles(enemy.x,enemy.y,width>=40?'#facc15':color,width>=40?28:12,width>=40?8:4,width>=40?32:20);
+      spawnParticles(enemy.x,enemy.y,giant?'#facc15':color,giant?28:12,giant?8:4,giant?32:20);
     }
   }
-  spawnParticles(unit.x,unit.y,color,width>=40?32:12,width>=40?8:4,width>=40?32:18);
+  spawnParticles(unit.x,unit.y,color,giant?32:12,giant?8:4,giant?32:18);
 }
 const attackBeforeRyuBeam=attack;
 attack=function(unit,target){
   if(unit.id!=='ryu') return attackBeforeRyuBeam(unit,target);
   unit.ryuShotCount=(unit.ryuShotCount||0)+1;
   if(unit.ryuShotCount>3){
-    ryuFireBeam(unit,target,unit.dmg*25,54,32,'#facc15');
+    ryuFireBeam(unit,target,unit.dmg*25,54,32,'#facc15',true);
     unit.ryuShotCount=0;
   }else{
-    ryuFireBeam(unit,target,unit.dmg*.65,8,8,'#60a5fa');
+    ryuFireBeam(unit,target,unit.dmg*.65,12,8,'#60a5fa');
   }
 };
 const stepBeforeRyuBeam=step;
@@ -126,7 +126,7 @@ render=function(){
       ctx.strokeStyle=beam.giant?'#1d4ed8':'#2563eb';ctx.lineWidth=beam.width;ctx.lineCap='round';
       ctx.shadowColor=beam.giant?'#facc15':beam.color;ctx.shadowBlur=beam.giant?42:24;ctx.stroke();
       ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);
-      ctx.strokeStyle=beam.giant?'#fff7ae':'#dbeafe';ctx.lineWidth=beam.giant?12:3;
+      ctx.strokeStyle=beam.giant?'#fff7ae':'#dbeafe';ctx.lineWidth=beam.giant?12:4;
       ctx.shadowColor='#ffffff';ctx.shadowBlur=beam.giant?28:12;ctx.stroke();ctx.restore();
     }
   }
