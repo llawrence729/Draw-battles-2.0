@@ -20,9 +20,9 @@
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
     const canadaSwordUpdate=`
-// Canada Mantra: faster movement and a forward, piercing sword arc.
+// Canada Mantra: faster movement and a larger, cleanly rendered forward sword arc.
 const canadaTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='canada-mantra');
-if(canadaTemplate){canadaTemplate.speed=3.8;canadaTemplate.cd=28;canadaTemplate.range=105;}
+if(canadaTemplate){canadaTemplate.speed=3.8;canadaTemplate.cd=28;canadaTemplate.range=160;}
 const attackBeforeCanadaSword=attack;
 attack=function(unit,target){
   if(unit.id!=='canada-mantra')return attackBeforeCanadaSword(unit,target);
@@ -44,17 +44,19 @@ step=function(){
   for(const unit of units){
     if(unit.id!=='canada-mantra'||unit.hp<=0)continue;
     unit.speed=unit.paralyzed>0?0:Math.max(unit.speed||0,3.8);
+    // Disable the old thin gray slash; the larger custom sword is rendered below.
+    unit.canadaSlashFrames=0;
     if(unit.canadaSwordFrames>0)unit.canadaSwordFrames--;
     if(unit.canadaSwordFrames>0&&unit.canadaSwordHit){
       const progress=(12-unit.canadaSwordFrames)/11;
       const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.05;
       const startX=unit.x+Math.cos(angle)*unit.size*.2;
       const startY=unit.y+Math.sin(angle)*unit.size*.2;
-      const endX=unit.x+Math.cos(angle)*(unit.size+56);
-      const endY=unit.y+Math.sin(angle)*(unit.size+56);
+      const endX=unit.x+Math.cos(angle)*(unit.size+112);
+      const endY=unit.y+Math.sin(angle)*(unit.size+112);
       for(const enemy of units){
         if(enemy.team===unit.team||enemy.hp<=0||unit.canadaSwordHit.has(enemy))continue;
-        if(canadaSwordDistance(enemy.x,enemy.y,startX,startY,endX,endY)<=enemy.size+9){
+        if(canadaSwordDistance(enemy.x,enemy.y,startX,startY,endX,endY)<=enemy.size+18){
           unit.canadaSwordHit.add(enemy);
           enemy.hp=Math.max(0,enemy.hp-unit.dmg);
           enemy.paralyzed=Math.max(enemy.paralyzed||0,60);
@@ -66,19 +68,27 @@ step=function(){
 };
 const renderBeforeCanadaSword=render;
 render=function(){
+  // Clear the legacy gray stroke before its renderer runs, even if a slash was already active.
+  for(const unit of units) if(unit.id==='canada-mantra')unit.canadaSlashFrames=0;
   renderBeforeCanadaSword();
   for(const unit of units){
     if(unit.id!=='canada-mantra'||unit.hp<=0||unit.canadaSwordFrames<=0)continue;
     const progress=(12-unit.canadaSwordFrames)/11;
     const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.05;
-    const reach=unit.size+56;
+    const reach=unit.size+112;
+    const startX=unit.x+Math.cos(angle)*unit.size*.2;
+    const startY=unit.y+Math.sin(angle)*unit.size*.2;
+    const endX=unit.x+Math.cos(angle)*reach;
+    const endY=unit.y+Math.sin(angle)*reach;
     ctx.save();ctx.globalAlpha=Math.min(1,unit.canadaSwordFrames/3+.2);ctx.lineCap='round';
-    ctx.strokeStyle='#f8fafc';ctx.lineWidth=7;ctx.shadowColor='#ef4444';ctx.shadowBlur=16;
-    ctx.beginPath();ctx.moveTo(unit.x+Math.cos(angle)*unit.size*.2,unit.y+Math.sin(angle)*unit.size*.2);
-    ctx.lineTo(unit.x+Math.cos(angle)*reach,unit.y+Math.sin(angle)*reach);ctx.stroke();
-    ctx.shadowBlur=0;ctx.strokeStyle='#991b1b';ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(unit.x+Math.cos(angle)*unit.size*.2,unit.y+Math.sin(angle)*unit.size*.2);
-    ctx.lineTo(unit.x+Math.cos(angle)*reach,unit.y+Math.sin(angle)*reach);ctx.stroke();ctx.restore();
+    // Broad red edge and bright center make the enlarged sword slash read clearly.
+    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
+    ctx.strokeStyle='#7f1d1d';ctx.lineWidth=20;ctx.shadowColor='#ef4444';ctx.shadowBlur=22;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
+    ctx.strokeStyle='#f8fafc';ctx.lineWidth=11;ctx.shadowColor='#fecaca';ctx.shadowBlur=10;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
+    ctx.strokeStyle='#dc2626';ctx.lineWidth=4;ctx.shadowBlur=0;ctx.stroke();
+    ctx.restore();
   }
 };
 `;
