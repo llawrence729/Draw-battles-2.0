@@ -19,104 +19,196 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const kashimoEnhancement=`
-// Add Kashimo to JJK: chain lightning stuns each struck enemy; Mythical Beast Amber empowers him at critical health.
-if(Array.isArray(CATALOG.jjk)&&!CATALOG.jjk.some(unit=>unit.id==='kashimo')){
-  CATALOG.jjk.push(make('kashimo','Kashimo','⚡',18000,1200,1200,2.4,48,25));
-}
-function kashimoStrike(unit,firstTarget){
-  const hit=new Set(),points=[];
-  let target=firstTarget,previous={x:unit.x,y:unit.y};
-  for(let jump=0;jump<5&&target;jump++){
-    if(target.team===unit.team||target.hp<=0||hit.has(target))break;
-    hit.add(target);
-    points.push({x1:previous.x,y1:previous.y,x2:target.x,y2:target.y});
-    const damage=unit.dmg*Math.pow(.82,jump);
-    target.hp=Math.max(0,target.hp-damage);
-    target.paralyzed=Math.max(target.paralyzed||0,60);
-    spawnParticles(target.x,target.y,'#67e8f9',18,7,26);
-    previous={x:target.x,y:target.y};
-    target=nearest(units,previous.x,previous.y,other=>other.team!==unit.team&&other.hp>0&&!hit.has(other)&&Math.hypot(other.x-previous.x,other.y-previous.y)<=260);
-  }
-  unit.kashimoBolts=unit.kashimoBolts||[];
-  unit.kashimoBolts.push({points,frames:12});
-  if(unit.kashimoBolts.length>4)unit.kashimoBolts.shift();
-  spawnParticles(unit.x,unit.y,'#a5f3fc',14,5,20);
-}
-const attackBeforeKashimo=attack;
+    const canadaSwordUpdate=`
+// Canada Mantra: faster movement and a larger, cleanly rendered forward sword arc.
+const canadaTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='canada-mantra');
+if(canadaTemplate){canadaTemplate.speed=3.8;canadaTemplate.cd=28;canadaTemplate.range=160;}
+const attackBeforeCanadaSword=attack;
 attack=function(unit,target){
-  if(unit.id==='kashimo')return kashimoStrike(unit,target);
-  return attackBeforeKashimo(unit,target);
+  if(unit.id!=='canada-mantra')return attackBeforeCanadaSword(unit,target);
+  const dx=target.x-unit.x,dy=target.y-unit.y,length=Math.max(1,Math.hypot(dx,dy));
+  unit.facing=dx>=0?1:-1;
+  unit.canadaSwordAngle=Math.atan2(dy,dx);
+  unit.canadaSwordFrames=12;
+  unit.canadaSwordHit=new Set();
 };
-const stepBeforeKashimo=step;
+function canadaSwordDistance(px,py,x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
+  const t=length2?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/length2)):0;
+  return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
+}
+const stepBeforeCanadaSword=step;
 step=function(){
-  stepBeforeKashimo();
+  stepBeforeCanadaSword();
   if(!running)return;
   for(const unit of units){
-    if(unit.id!=='kashimo'||unit.hp<=0)continue;
-    if(unit.kashimoBolts){
-      for(const bolt of unit.kashimoBolts)bolt.frames--;
-      unit.kashimoBolts=unit.kashimoBolts.filter(bolt=>bolt.frames>0);
-    }
-    if(!unit.mbaActive&&unit.hp<=unit.maxHp*.2){
-      unit.mbaActive=true;
-      const bonusHp=60000;
-      unit.maxHp+=bonusHp;
-      unit.hp=Math.min(unit.maxHp,unit.hp+50000);
-      unit.dmg*=3.5;
-      unit.speed=Math.max(unit.speed||0,4.2);
-      unit.cd=Math.max(12,Math.min(unit.cd||48,20));
-      unit.range=Math.max(unit.range||0,1400);
-      unit.mbaAuraTimer=0;
-      spawnParticles(unit.x,unit.y,'#67e8f9',48,10,42);
-    }
-    if(unit.mbaActive){
-      unit.speed=unit.paralyzed>0?0:4.2;
-      unit.hp=Math.min(unit.maxHp,unit.hp+180);
-      unit.mbaAuraTimer=(unit.mbaAuraTimer||0)+1;
-      if(unit.mbaAuraTimer>=12){
-        unit.mbaAuraTimer=0;
-        for(const enemy of units){
-          if(enemy.team===unit.team||enemy.hp<=0)continue;
-          if(Math.hypot(enemy.x-unit.x,enemy.y-unit.y)<=190+enemy.size){
-            enemy.hp=Math.max(0,enemy.hp-420);
-            spawnParticles(enemy.x,enemy.y,'#67e8f9',8,4,16);
-          }
+    if(unit.id!=='canada-mantra'||unit.hp<=0)continue;
+    unit.speed=unit.paralyzed>0?0:Math.max(unit.speed||0,3.8);
+    unit.canadaSlashFrames=0;
+    if(unit.canadaSwordFrames>0)unit.canadaSwordFrames--;
+    if(unit.canadaSwordFrames>0&&unit.canadaSwordHit){
+      const progress=(12-unit.canadaSwordFrames)/11;
+      const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.05;
+      const startX=unit.x+Math.cos(angle)*unit.size*.2;
+      const startY=unit.y+Math.sin(angle)*unit.size*.2;
+      const endX=unit.x+Math.cos(angle)*(unit.size+112);
+      const endY=unit.y+Math.sin(angle)*(unit.size+112);
+      for(const enemy of units){
+        if(enemy.team===unit.team||enemy.hp<=0||unit.canadaSwordHit.has(enemy))continue;
+        if(canadaSwordDistance(enemy.x,enemy.y,startX,startY,endX,endY)<=enemy.size+18){
+          unit.canadaSwordHit.add(enemy);
+          enemy.hp=Math.max(0,enemy.hp-unit.dmg);
+          enemy.paralyzed=Math.max(enemy.paralyzed||0,60);
+          spawnParticles(enemy.x,enemy.y,'#ef4444',12,5,20);
         }
       }
     }
   }
 };
-const renderBeforeKashimo=render;
+const renderBeforeCanadaSword=render;
 render=function(){
-  renderBeforeKashimo();
+  for(const unit of units) if(unit.id==='canada-mantra')unit.canadaSlashFrames=0;
+  renderBeforeCanadaSword();
   for(const unit of units){
-    if(unit.id!=='kashimo'||unit.hp<=0)continue;
-    if(unit.mbaActive){
-      const pulse=12+Math.sin((animTick||0)*.18)*5;
-      ctx.save();ctx.globalAlpha=.34;ctx.beginPath();ctx.arc(unit.x,unit.y,190,0,Math.PI*2);
-      ctx.fillStyle='#22d3ee';ctx.shadowColor='#67e8f9';ctx.shadowBlur=32;ctx.fill();
-      ctx.globalAlpha=.9;ctx.beginPath();ctx.arc(unit.x,unit.y,unit.size+pulse,0,Math.PI*2);
-      ctx.strokeStyle='#cffafe';ctx.lineWidth=5;ctx.shadowBlur=24;ctx.stroke();ctx.restore();
+    if(unit.id!=='canada-mantra'||unit.hp<=0||unit.canadaSwordFrames<=0)continue;
+    const progress=(12-unit.canadaSwordFrames)/11;
+    const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.05;
+    const reach=unit.size+112;
+    const startX=unit.x+Math.cos(angle)*unit.size*.2;
+    const startY=unit.y+Math.sin(angle)*unit.size*.2;
+    const endX=unit.x+Math.cos(angle)*reach;
+    const endY=unit.y+Math.sin(angle)*reach;
+    ctx.save();ctx.globalAlpha=Math.min(1,unit.canadaSwordFrames/3+.2);ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
+    ctx.strokeStyle='#7f1d1d';ctx.lineWidth=20;ctx.shadowColor='#ef4444';ctx.shadowBlur=22;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
+    ctx.strokeStyle='#f8fafc';ctx.lineWidth=11;ctx.shadowColor='#fecaca';ctx.shadowBlur=10;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
+    ctx.strokeStyle='#dc2626';ctx.lineWidth=4;ctx.shadowBlur=0;ctx.stroke();
+    ctx.restore();
+  }
+};
+`;
+    const legendaryEnhancement=`
+// Legendary roster: Zeus chains lightning, Phoenix sustains and burns nearby enemies, and Titan smashes an area.
+if(!Array.isArray(CATALOG.legendary))CATALOG.legendary=[];
+if(!CATALOG.legendary.some(unit=>unit.id==='legendary-zeus')){
+  const zeus=make('legendary-zeus','Zeus','⚡',26000,1800,62,2.1,1200,26);
+  CATALOG.legendary.push(zeus);
+}
+if(!CATALOG.legendary.some(unit=>unit.id==='legendary-phoenix')){
+  const phoenix=make('legendary-phoenix','Phoenix','🔥',36000,1450,68,2.5,780,27);
+  CATALOG.legendary.push(phoenix);
+}
+if(!CATALOG.legendary.some(unit=>unit.id==='legendary-titan')){
+  const titan=make('legendary-titan','Titan','🗿',90000,3200,82,.85,82,40);
+  CATALOG.legendary.push(titan);
+}
+const legendaryTab=document.createElement('button');
+legendaryTab.type='button';legendaryTab.className='tab';legendaryTab.dataset.cat='legendary';legendaryTab.textContent='Legendary';
+const jjkTabForLegendary=document.querySelector('.tab[data-cat="jjk"]');
+(jjkTabForLegendary||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',legendaryTab);
+legendaryTab.addEventListener('click',()=>{
+  currentCat='legendary';
+  document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===legendaryTab));
+  renderPalette();
+});
+function legendaryDamageArea(source,x,y,radius,damage,color){
+  for(const enemy of units){
+    if(enemy.team===source.team||enemy.hp<=0)continue;
+    if(Math.hypot(enemy.x-x,enemy.y-y)<=radius+enemy.size){
+      enemy.hp=Math.max(0,enemy.hp-damage);
+      if(color)spawnParticles(enemy.x,enemy.y,color,12,5,22);
     }
-    if(!unit.kashimoBolts)continue;
-    for(const bolt of unit.kashimoBolts){
-      ctx.save();ctx.globalAlpha=Math.min(1,bolt.frames/4+.2);ctx.lineCap='round';
-      for(const segment of bolt.points){
-        const dx=segment.x2-segment.x1,dy=segment.y2-segment.y1,length=Math.max(1,Math.hypot(dx,dy));
-        const nx=-dy/length,ny=dx/length;
-        const midX=(segment.x1+segment.x2)/2,midY=(segment.y1+segment.y2)/2;
-        ctx.beginPath();ctx.moveTo(segment.x1,segment.y1);ctx.lineTo(midX+nx*10,midY+ny*10);ctx.lineTo(segment.x2,segment.y2);
-        ctx.strokeStyle='#22d3ee';ctx.lineWidth=9;ctx.shadowColor='#67e8f9';ctx.shadowBlur=22;ctx.stroke();
-        ctx.beginPath();ctx.moveTo(segment.x1,segment.y1);ctx.lineTo(midX+nx*10,midY+ny*10);ctx.lineTo(segment.x2,segment.y2);
-        ctx.strokeStyle='#ecfeff';ctx.lineWidth=3;ctx.shadowBlur=10;ctx.stroke();
+  }
+}
+const attackBeforeLegendary=attack;
+attack=function(unit,target){
+  if(unit.id==='legendary-zeus'){
+    const hit=new Set(),segments=[];
+    let current=target,from={x:unit.x,y:unit.y};
+    for(let jump=0;jump<5&&current;jump++){
+      if(current.team===unit.team||current.hp<=0||hit.has(current))break;
+      hit.add(current);segments.push({x1:from.x,y1:from.y,x2:current.x,y2:current.y});
+      current.hp=Math.max(0,current.hp-unit.dmg*Math.pow(.82,jump));
+      current.paralyzed=Math.max(current.paralyzed||0,60);
+      spawnParticles(current.x,current.y,'#67e8f9',18,7,26);
+      from={x:current.x,y:current.y};
+      current=nearest(units,from.x,from.y,other=>other.team!==unit.team&&other.hp>0&&!hit.has(other)&&Math.hypot(other.x-from.x,other.y-from.y)<=250);
+    }
+    unit.legendaryBolts=unit.legendaryBolts||[];unit.legendaryBolts.push({segments,frames:12});
+    if(unit.legendaryBolts.length>4)unit.legendaryBolts.shift();
+    return;
+  }
+  if(unit.id==='legendary-phoenix'){
+    target.hp=Math.max(0,target.hp-unit.dmg);
+    legendaryDamageArea(unit,target.x,target.y,92,unit.dmg*.55,'#fb923c');
+    spawnParticles(target.x,target.y,'#fb923c',18,7,26);
+    return;
+  }
+  if(unit.id==='legendary-titan'){
+    target.hp=Math.max(0,target.hp-unit.dmg);
+    legendaryDamageArea(unit,target.x,target.y,155,unit.dmg*.8,'#a3a3a3');
+    spawnParticles(target.x,target.y,'#78716c',28,8,32);
+    unit.titanQuakeFrames=16;unit.titanQuakeX=target.x;unit.titanQuakeY=target.y;
+    return;
+  }
+  return attackBeforeLegendary(unit,target);
+};
+const stepBeforeLegendary=step;
+step=function(){
+  stepBeforeLegendary();
+  if(!running)return;
+  for(const unit of units){
+    if(unit.hp<=0)continue;
+    if(unit.legendaryBolts){
+      for(const bolt of unit.legendaryBolts)bolt.frames--;
+      unit.legendaryBolts=unit.legendaryBolts.filter(bolt=>bolt.frames>0);
+    }
+    if(unit.titanQuakeFrames>0)unit.titanQuakeFrames--;
+    if(unit.id==='legendary-phoenix'){
+      unit.phoenixRegenTimer=(unit.phoenixRegenTimer||0)+1;
+      unit.hp=Math.min(unit.maxHp,unit.hp+3);
+      if(unit.phoenixRegenTimer>=75){
+        unit.phoenixRegenTimer=0;
+        unit.hp=Math.min(unit.maxHp,unit.hp+900);
+        legendaryDamageArea(unit,unit.x,unit.y,145,700,'#fb923c');
+        spawnParticles(unit.x,unit.y,'#fb923c',24,8,30);
       }
-      ctx.restore();
+    }
+  }
+};
+const renderBeforeLegendary=render;
+render=function(){
+  renderBeforeLegendary();
+  for(const unit of units){
+    if(unit.hp<=0)continue;
+    if(unit.id==='legendary-phoenix'){
+      ctx.save();ctx.globalAlpha=.22;ctx.beginPath();ctx.arc(unit.x,unit.y,unit.size+20+Math.sin((animTick||0)*.12)*5,0,Math.PI*2);
+      ctx.fillStyle='#fb923c';ctx.shadowColor='#f97316';ctx.shadowBlur=24;ctx.fill();ctx.restore();
+    }
+    if(unit.id==='legendary-titan'&&unit.titanQuakeFrames>0){
+      ctx.save();ctx.globalAlpha=unit.titanQuakeFrames/18;ctx.beginPath();ctx.arc(unit.titanQuakeX,unit.titanQuakeY,155-unit.titanQuakeFrames*4,0,Math.PI*2);
+      ctx.strokeStyle='#d6d3d1';ctx.lineWidth=7;ctx.shadowColor='#78716c';ctx.shadowBlur=16;ctx.stroke();ctx.restore();
+    }
+    if(unit.id==='legendary-zeus'&&unit.legendaryBolts){
+      for(const bolt of unit.legendaryBolts){
+        ctx.save();ctx.globalAlpha=Math.min(1,bolt.frames/4+.2);ctx.lineCap='round';
+        for(const segment of bolt.segments){
+          const dx=segment.x2-segment.x1,dy=segment.y2-segment.y1,length=Math.max(1,Math.hypot(dx,dy));
+          const midX=(segment.x1+segment.x2)/2-dy/length*11,midY=(segment.y1+segment.y2)/2+dx/length*11;
+          ctx.beginPath();ctx.moveTo(segment.x1,segment.y1);ctx.lineTo(midX,midY);ctx.lineTo(segment.x2,segment.y2);
+          ctx.strokeStyle='#22d3ee';ctx.lineWidth=9;ctx.shadowColor='#67e8f9';ctx.shadowBlur=20;ctx.stroke();
+          ctx.beginPath();ctx.moveTo(segment.x1,segment.y1);ctx.lineTo(midX,midY);ctx.lineTo(segment.x2,segment.y2);
+          ctx.strokeStyle='#ecfeff';ctx.lineWidth=3;ctx.shadowBlur=8;ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   }
 };
 `;
-    html=html.slice(0,insertion)+kashimoEnhancement+html.slice(insertion);
+    html=html.slice(0,insertion)+canadaSwordUpdate+legendaryEnhancement+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
