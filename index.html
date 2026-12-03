@@ -19,92 +19,104 @@
     const marker='\n`;';
     const insertion=html.lastIndexOf(marker);
     if(insertion<0) throw new Error('Game extension point unavailable');
-    const canadaSwordUpdate=`
-// Canada Mantra: closes in before attacking, with a larger clean sword arc.
-const canadaTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='canada-mantra');
-if(canadaTemplate){canadaTemplate.speed=6.5;canadaTemplate.cd=24;canadaTemplate.range=74;}
-const attackBeforeCanadaSword=attack;
-attack=function(unit,target){
-  if(unit.id!=='canada-mantra')return attackBeforeCanadaSword(unit,target);
-  const dx=target.x-unit.x,dy=target.y-unit.y,length=Math.max(1,Math.hypot(dx,dy));
-  unit.facing=dx>=0?1:-1;
-  unit.canadaSwordAngle=Math.atan2(dy,dx);
-  unit.canadaSwordFrames=16;
-  unit.canadaSwordHit=new Set();
-};
-function canadaSwordDistance(px,py,x1,y1,x2,y2){
-  const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
-  const t=length2?Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/length2)):0;
-  return Math.hypot(px-(x1+t*dx),py-(y1+t*dy));
+    const kashimoEnhancement=`
+// Add Kashimo to JJK: chain lightning stuns each struck enemy; Mythical Beast Amber empowers him at critical health.
+if(Array.isArray(CATALOG.jjk)&&!CATALOG.jjk.some(unit=>unit.id==='kashimo')){
+  CATALOG.jjk.push(make('kashimo','Kashimo','⚡',18000,1200,1200,2.4,48,25));
 }
-const stepBeforeCanadaSword=step;
+function kashimoStrike(unit,firstTarget){
+  const hit=new Set(),points=[];
+  let target=firstTarget,previous={x:unit.x,y:unit.y};
+  for(let jump=0;jump<5&&target;jump++){
+    if(target.team===unit.team||target.hp<=0||hit.has(target))break;
+    hit.add(target);
+    points.push({x1:previous.x,y1:previous.y,x2:target.x,y2:target.y});
+    const damage=unit.dmg*Math.pow(.82,jump);
+    target.hp=Math.max(0,target.hp-damage);
+    target.paralyzed=Math.max(target.paralyzed||0,60);
+    spawnParticles(target.x,target.y,'#67e8f9',18,7,26);
+    previous={x:target.x,y:target.y};
+    target=nearest(units,previous.x,previous.y,other=>other.team!==unit.team&&other.hp>0&&!hit.has(other)&&Math.hypot(other.x-previous.x,other.y-previous.y)<=260);
+  }
+  unit.kashimoBolts=unit.kashimoBolts||[];
+  unit.kashimoBolts.push({points,frames:12});
+  if(unit.kashimoBolts.length>4)unit.kashimoBolts.shift();
+  spawnParticles(unit.x,unit.y,'#a5f3fc',14,5,20);
+}
+const attackBeforeKashimo=attack;
+attack=function(unit,target){
+  if(unit.id==='kashimo')return kashimoStrike(unit,target);
+  return attackBeforeKashimo(unit,target);
+};
+const stepBeforeKashimo=step;
 step=function(){
-  stepBeforeCanadaSword();
+  stepBeforeKashimo();
   if(!running)return;
   for(const unit of units){
-    if(unit.id!=='canada-mantra'||unit.hp<=0)continue;
-    unit.speed=unit.paralyzed>0?0:Math.max(unit.speed||0,6.5);
-    unit.canadaSlashFrames=0;
-    if(unit.paralyzed<=0){
-      const target=nearest(units,unit.x,unit.y,other=>other.team!==unit.team&&other.hp>0);
-      if(target){
-        const dx=target.x-unit.x,dy=target.y-unit.y,distance=Math.hypot(dx,dy);
-        const desiredDistance=Math.max(18,(unit.size||24)+(target.size||24)-8);
-        if(distance>desiredDistance){
-          const closeSpeed=Math.min(8.5,distance-desiredDistance);
-          unit.x+=dx/distance*closeSpeed;
-          unit.y+=dy/distance*closeSpeed;
-          unit.x=Math.max(unit.size+8,Math.min(W-unit.size-8,unit.x));
-          unit.y=Math.max(unit.size+8,Math.min(H-unit.size-8,unit.y));
-          unit.facing=dx>=0?1:-1;
-        }
-      }
+    if(unit.id!=='kashimo'||unit.hp<=0)continue;
+    if(unit.kashimoBolts){
+      for(const bolt of unit.kashimoBolts)bolt.frames--;
+      unit.kashimoBolts=unit.kashimoBolts.filter(bolt=>bolt.frames>0);
     }
-    if(unit.canadaSwordFrames>0)unit.canadaSwordFrames--;
-    if(unit.canadaSwordFrames>0&&unit.canadaSwordHit){
-      const progress=(16-unit.canadaSwordFrames)/15;
-      const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.25;
-      const startX=unit.x+Math.cos(angle)*unit.size*.2;
-      const startY=unit.y+Math.sin(angle)*unit.size*.2;
-      const endX=unit.x+Math.cos(angle)*(unit.size+112);
-      const endY=unit.y+Math.sin(angle)*(unit.size+112);
-      for(const enemy of units){
-        if(enemy.team===unit.team||enemy.hp<=0||unit.canadaSwordHit.has(enemy))continue;
-        if(canadaSwordDistance(enemy.x,enemy.y,startX,startY,endX,endY)<=enemy.size+20){
-          unit.canadaSwordHit.add(enemy);
-          enemy.hp=Math.max(0,enemy.hp-unit.dmg);
-          enemy.paralyzed=Math.max(enemy.paralyzed||0,60);
-          spawnParticles(enemy.x,enemy.y,'#ef4444',12,5,20);
+    if(!unit.mbaActive&&unit.hp<=unit.maxHp*.2){
+      unit.mbaActive=true;
+      const bonusHp=60000;
+      unit.maxHp+=bonusHp;
+      unit.hp=Math.min(unit.maxHp,unit.hp+50000);
+      unit.dmg*=3.5;
+      unit.speed=Math.max(unit.speed||0,4.2);
+      unit.cd=Math.max(12,Math.min(unit.cd||48,20));
+      unit.range=Math.max(unit.range||0,1400);
+      unit.mbaAuraTimer=0;
+      spawnParticles(unit.x,unit.y,'#67e8f9',48,10,42);
+    }
+    if(unit.mbaActive){
+      unit.speed=unit.paralyzed>0?0:4.2;
+      unit.hp=Math.min(unit.maxHp,unit.hp+180);
+      unit.mbaAuraTimer=(unit.mbaAuraTimer||0)+1;
+      if(unit.mbaAuraTimer>=12){
+        unit.mbaAuraTimer=0;
+        for(const enemy of units){
+          if(enemy.team===unit.team||enemy.hp<=0)continue;
+          if(Math.hypot(enemy.x-unit.x,enemy.y-unit.y)<=190+enemy.size){
+            enemy.hp=Math.max(0,enemy.hp-420);
+            spawnParticles(enemy.x,enemy.y,'#67e8f9',8,4,16);
+          }
         }
       }
     }
   }
 };
-const renderBeforeCanadaSword=render;
+const renderBeforeKashimo=render;
 render=function(){
-  for(const unit of units) if(unit.id==='canada-mantra')unit.canadaSlashFrames=0;
-  renderBeforeCanadaSword();
+  renderBeforeKashimo();
   for(const unit of units){
-    if(unit.id!=='canada-mantra'||unit.hp<=0||unit.canadaSwordFrames<=0)continue;
-    const progress=(16-unit.canadaSwordFrames)/15;
-    const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.25;
-    const reach=unit.size+112;
-    const startX=unit.x+Math.cos(angle)*unit.size*.2;
-    const startY=unit.y+Math.sin(angle)*unit.size*.2;
-    const endX=unit.x+Math.cos(angle)*reach;
-    const endY=unit.y+Math.sin(angle)*reach;
-    ctx.save();ctx.globalAlpha=Math.min(1,unit.canadaSwordFrames/3+.2);ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
-    ctx.strokeStyle='#7f1d1d';ctx.lineWidth=20;ctx.shadowColor='#ef4444';ctx.shadowBlur=22;ctx.stroke();
-    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
-    ctx.strokeStyle='#f8fafc';ctx.lineWidth=11;ctx.shadowColor='#fecaca';ctx.shadowBlur=10;ctx.stroke();
-    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
-    ctx.strokeStyle='#dc2626';ctx.lineWidth=4;ctx.shadowBlur=0;ctx.stroke();
-    ctx.restore();
+    if(unit.id!=='kashimo'||unit.hp<=0)continue;
+    if(unit.mbaActive){
+      const pulse=12+Math.sin((animTick||0)*.18)*5;
+      ctx.save();ctx.globalAlpha=.34;ctx.beginPath();ctx.arc(unit.x,unit.y,190,0,Math.PI*2);
+      ctx.fillStyle='#22d3ee';ctx.shadowColor='#67e8f9';ctx.shadowBlur=32;ctx.fill();
+      ctx.globalAlpha=.9;ctx.beginPath();ctx.arc(unit.x,unit.y,unit.size+pulse,0,Math.PI*2);
+      ctx.strokeStyle='#cffafe';ctx.lineWidth=5;ctx.shadowBlur=24;ctx.stroke();ctx.restore();
+    }
+    if(!unit.kashimoBolts)continue;
+    for(const bolt of unit.kashimoBolts){
+      ctx.save();ctx.globalAlpha=Math.min(1,bolt.frames/4+.2);ctx.lineCap='round';
+      for(const segment of bolt.points){
+        const dx=segment.x2-segment.x1,dy=segment.y2-segment.y1,length=Math.max(1,Math.hypot(dx,dy));
+        const nx=-dy/length,ny=dx/length;
+        const midX=(segment.x1+segment.x2)/2,midY=(segment.y1+segment.y2)/2;
+        ctx.beginPath();ctx.moveTo(segment.x1,segment.y1);ctx.lineTo(midX+nx*10,midY+ny*10);ctx.lineTo(segment.x2,segment.y2);
+        ctx.strokeStyle='#22d3ee';ctx.lineWidth=9;ctx.shadowColor='#67e8f9';ctx.shadowBlur=22;ctx.stroke();
+        ctx.beginPath();ctx.moveTo(segment.x1,segment.y1);ctx.lineTo(midX+nx*10,midY+ny*10);ctx.lineTo(segment.x2,segment.y2);
+        ctx.strokeStyle='#ecfeff';ctx.lineWidth=3;ctx.shadowBlur=10;ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 };
 `;
-    html=html.slice(0,insertion)+canadaSwordUpdate+html.slice(insertion);
+    html=html.slice(0,insertion)+kashimoEnhancement+html.slice(insertion);
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
