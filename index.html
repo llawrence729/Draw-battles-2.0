@@ -22,15 +22,13 @@
     const canadaSwordUpdate=`
 // Canada Mantra: faster movement and a larger, cleanly rendered forward sword arc.
 const canadaTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='canada-mantra');
-if(canadaTemplate){canadaTemplate.speed=3.8;canadaTemplate.cd=28;canadaTemplate.range=160;}
+if(canadaTemplate){canadaTemplate.speed=6.5;canadaTemplate.cd=24;canadaTemplate.range=160;}
 const attackBeforeCanadaSword=attack;
 attack=function(unit,target){
   if(unit.id!=='canada-mantra')return attackBeforeCanadaSword(unit,target);
-  const dx=target.x-unit.x,dy=target.y-unit.y,length=Math.max(1,Math.hypot(dx,dy));
-  unit.facing=dx>=0?1:-1;
-  unit.canadaSwordAngle=Math.atan2(dy,dx);
-  unit.canadaSwordFrames=12;
-  unit.canadaSwordHit=new Set();
+  const dx=target.x-unit.x,dy=target.y-unit.y;
+  unit.facing=dx>=0?1:-1;unit.canadaSwordAngle=Math.atan2(dy,dx);
+  unit.canadaSwordFrames=12;unit.canadaSwordHit=new Set();
 };
 function canadaSwordDistance(px,py,x1,y1,x2,y2){
   const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
@@ -43,21 +41,17 @@ step=function(){
   if(!running)return;
   for(const unit of units){
     if(unit.id!=='canada-mantra'||unit.hp<=0)continue;
-    unit.speed=unit.paralyzed>0?0:Math.max(unit.speed||0,3.8);
-    unit.canadaSlashFrames=0;
+    unit.speed=unit.paralyzed>0?0:6.5;unit.canadaSlashFrames=0;
     if(unit.canadaSwordFrames>0)unit.canadaSwordFrames--;
-    if(unit.canadaSwordFrames>0&&unit.canadaSwordHit){
+    if(unit.canadaSwordFrames>0){
       const progress=(12-unit.canadaSwordFrames)/11;
       const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.05;
-      const startX=unit.x+Math.cos(angle)*unit.size*.2;
-      const startY=unit.y+Math.sin(angle)*unit.size*.2;
-      const endX=unit.x+Math.cos(angle)*(unit.size+112);
-      const endY=unit.y+Math.sin(angle)*(unit.size+112);
+      const sx=unit.x+Math.cos(angle)*unit.size*.2,sy=unit.y+Math.sin(angle)*unit.size*.2;
+      const ex=unit.x+Math.cos(angle)*(unit.size+112),ey=unit.y+Math.sin(angle)*(unit.size+112);
       for(const enemy of units){
         if(enemy.team===unit.team||enemy.hp<=0||unit.canadaSwordHit.has(enemy))continue;
-        if(canadaSwordDistance(enemy.x,enemy.y,startX,startY,endX,endY)<=enemy.size+18){
-          unit.canadaSwordHit.add(enemy);
-          enemy.hp=Math.max(0,enemy.hp-unit.dmg);
+        if(canadaSwordDistance(enemy.x,enemy.y,sx,sy,ex,ey)<=enemy.size+18){
+          unit.canadaSwordHit.add(enemy);enemy.hp=Math.max(0,enemy.hp-unit.dmg);
           enemy.paralyzed=Math.max(enemy.paralyzed||0,60);
           spawnParticles(enemy.x,enemy.y,'#ef4444',12,5,20);
         }
@@ -67,154 +61,77 @@ step=function(){
 };
 const renderBeforeCanadaSword=render;
 render=function(){
-  for(const unit of units) if(unit.id==='canada-mantra')unit.canadaSlashFrames=0;
+  for(const unit of units)if(unit.id==='canada-mantra')unit.canadaSlashFrames=0;
   renderBeforeCanadaSword();
   for(const unit of units){
     if(unit.id!=='canada-mantra'||unit.hp<=0||unit.canadaSwordFrames<=0)continue;
-    const progress=(12-unit.canadaSwordFrames)/11;
-    const angle=(unit.canadaSwordAngle||0)+(progress-.5)*1.05;
-    const reach=unit.size+112;
-    const startX=unit.x+Math.cos(angle)*unit.size*.2;
-    const startY=unit.y+Math.sin(angle)*unit.size*.2;
-    const endX=unit.x+Math.cos(angle)*reach;
-    const endY=unit.y+Math.sin(angle)*reach;
+    const p=(12-unit.canadaSwordFrames)/11,angle=(unit.canadaSwordAngle||0)+(p-.5)*1.05;
+    const reach=unit.size+112,sx=unit.x+Math.cos(angle)*unit.size*.2,sy=unit.y+Math.sin(angle)*unit.size*.2;
+    const ex=unit.x+Math.cos(angle)*reach,ey=unit.y+Math.sin(angle)*reach;
     ctx.save();ctx.globalAlpha=Math.min(1,unit.canadaSwordFrames/3+.2);ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
-    ctx.strokeStyle='#7f1d1d';ctx.lineWidth=20;ctx.shadowColor='#ef4444';ctx.shadowBlur=22;ctx.stroke();
-    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
-    ctx.strokeStyle='#f8fafc';ctx.lineWidth=11;ctx.shadowColor='#fecaca';ctx.shadowBlur=10;ctx.stroke();
-    ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(endX,endY);
-    ctx.strokeStyle='#dc2626';ctx.lineWidth=4;ctx.shadowBlur=0;ctx.stroke();
-    ctx.restore();
+    ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,ey);ctx.strokeStyle='#7f1d1d';ctx.lineWidth=20;ctx.shadowColor='#ef4444';ctx.shadowBlur=22;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,ey);ctx.strokeStyle='#f8fafc';ctx.lineWidth=11;ctx.shadowColor='#fecaca';ctx.shadowBlur=10;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,ey);ctx.strokeStyle='#dc2626';ctx.lineWidth=4;ctx.shadowBlur=0;ctx.stroke();ctx.restore();
   }
 };
 `;
     const legendaryEnhancement=`
 // Legendary roster: Zeus chains lightning, Phoenix sustains and burns nearby enemies, and Titan smashes an area.
 if(!Array.isArray(CATALOG.legendary))CATALOG.legendary=[];
-if(!CATALOG.legendary.some(unit=>unit.id==='legendary-zeus')){
-  const zeus=make('legendary-zeus','Zeus','⚡',26000,1800,62,2.1,1200,26);
-  CATALOG.legendary.push(zeus);
-}
-if(!CATALOG.legendary.some(unit=>unit.id==='legendary-phoenix')){
-  const phoenix=make('legendary-phoenix','Phoenix','🔥',36000,1450,68,2.5,780,27);
-  CATALOG.legendary.push(phoenix);
-}
-if(!CATALOG.legendary.some(unit=>unit.id==='legendary-titan')){
-  const titan=make('legendary-titan','Titan','🗿',90000,3200,82,.85,82,40);
-  CATALOG.legendary.push(titan);
-}
-const legendaryTab=document.createElement('button');
-legendaryTab.type='button';legendaryTab.className='tab';legendaryTab.dataset.cat='legendary';legendaryTab.textContent='Legendary';
+if(!CATALOG.legendary.some(unit=>unit.id==='legendary-zeus'))CATALOG.legendary.push(make('legendary-zeus','Zeus','⚡',26000,1800,62,2.1,1200,26));
+if(!CATALOG.legendary.some(unit=>unit.id==='legendary-phoenix'))CATALOG.legendary.push(make('legendary-phoenix','Phoenix','🔥',36000,1450,68,2.5,780,27));
+if(!CATALOG.legendary.some(unit=>unit.id==='legendary-titan'))CATALOG.legendary.push(make('legendary-titan','Titan','🗿',90000,3200,82,.85,82,40));
+const legendaryTab=document.createElement('button');legendaryTab.type='button';legendaryTab.className='tab';legendaryTab.dataset.cat='legendary';legendaryTab.textContent='Legendary';
 const jjkTabForLegendary=document.querySelector('.tab[data-cat="jjk"]');
 (jjkTabForLegendary||document.querySelector('.tabs .tab:last-child'))?.insertAdjacentElement('afterend',legendaryTab);
-legendaryTab.addEventListener('click',()=>{
-  currentCat='legendary';
-  document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===legendaryTab));
-  renderPalette();
-});
-function legendaryDamageArea(source,x,y,radius,damage,color){
-  for(const enemy of units){
-    if(enemy.team===source.team||enemy.hp<=0)continue;
-    if(Math.hypot(enemy.x-x,enemy.y-y)<=radius+enemy.size){
-      enemy.hp=Math.max(0,enemy.hp-damage);
-      if(color)spawnParticles(enemy.x,enemy.y,color,12,5,22);
-    }
-  }
-}
+legendaryTab.addEventListener('click',()=>{currentCat='legendary';document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===legendaryTab));renderPalette();});
+function legendaryDamageArea(source,x,y,radius,damage,color){for(const enemy of units){if(enemy.team===source.team||enemy.hp<=0)continue;if(Math.hypot(enemy.x-x,enemy.y-y)<=radius+enemy.size){enemy.hp=Math.max(0,enemy.hp-damage);if(color)spawnParticles(enemy.x,enemy.y,color,12,5,22);}}}
 const attackBeforeLegendary=attack;
 attack=function(unit,target){
   if(unit.id==='legendary-zeus'){
-    const hit=new Set(),segments=[];
-    let current=target,from={x:unit.x,y:unit.y};
-    for(let jump=0;jump<5&&current;jump++){
-      if(current.team===unit.team||current.hp<=0||hit.has(current))break;
-      hit.add(current);segments.push({x1:from.x,y1:from.y,x2:current.x,y2:current.y});
-      current.hp=Math.max(0,current.hp-unit.dmg*Math.pow(.82,jump));
-      current.paralyzed=Math.max(current.paralyzed||0,60);
-      spawnParticles(current.x,current.y,'#67e8f9',18,7,26);
-      from={x:current.x,y:current.y};
-      current=nearest(units,from.x,from.y,other=>other.team!==unit.team&&other.hp>0&&!hit.has(other)&&Math.hypot(other.x-from.x,other.y-from.y)<=250);
-    }
-    unit.legendaryBolts=unit.legendaryBolts||[];unit.legendaryBolts.push({segments,frames:12});
-    if(unit.legendaryBolts.length>4)unit.legendaryBolts.shift();
-    return;
+    const hit=new Set(),segments=[];let current=target,from={x:unit.x,y:unit.y};
+    for(let jump=0;jump<5&&current;jump++){if(current.team===unit.team||current.hp<=0||hit.has(current))break;hit.add(current);segments.push({x1:from.x,y1:from.y,x2:current.x,y2:current.y});current.hp=Math.max(0,current.hp-unit.dmg*Math.pow(.82,jump));current.paralyzed=Math.max(current.paralyzed||0,60);spawnParticles(current.x,current.y,'#67e8f9',18,7,26);from={x:current.x,y:current.y};current=nearest(units,from.x,from.y,other=>other.team!==unit.team&&other.hp>0&&!hit.has(other)&&Math.hypot(other.x-from.x,other.y-from.y)<=250);}
+    unit.legendaryBolts=unit.legendaryBolts||[];unit.legendaryBolts.push({segments,frames:12});if(unit.legendaryBolts.length>4)unit.legendaryBolts.shift();return;
   }
-  if(unit.id==='legendary-phoenix'){
-    target.hp=Math.max(0,target.hp-unit.dmg);
-    legendaryDamageArea(unit,target.x,target.y,92,unit.dmg*.55,'#fb923c');
-    spawnParticles(target.x,target.y,'#fb923c',18,7,26);
-    return;
-  }
-  if(unit.id==='legendary-titan'){
-    target.hp=Math.max(0,target.hp-unit.dmg);
-    legendaryDamageArea(unit,target.x,target.y,155,unit.dmg*.8,'#a3a3a3');
-    spawnParticles(target.x,target.y,'#78716c',28,8,32);
-    unit.titanQuakeFrames=16;unit.titanQuakeX=target.x;unit.titanQuakeY=target.y;
-    return;
-  }
+  if(unit.id==='legendary-phoenix'){target.hp=Math.max(0,target.hp-unit.dmg);legendaryDamageArea(unit,target.x,target.y,92,unit.dmg*.55,'#fb923c');spawnParticles(target.x,target.y,'#fb923c',18,7,26);return;}
+  if(unit.id==='legendary-titan'){target.hp=Math.max(0,target.hp-unit.dmg);legendaryDamageArea(unit,target.x,target.y,155,unit.dmg*.8,'#a3a3a3');spawnParticles(target.x,target.y,'#78716c',28,8,32);unit.titanQuakeFrames=16;unit.titanQuakeX=target.x;unit.titanQuakeY=target.y;return;}
   return attackBeforeLegendary(unit,target);
 };
 const stepBeforeLegendary=step;
 step=function(){
-  stepBeforeLegendary();
-  if(!running)return;
-  for(const unit of units){
-    if(unit.hp<=0)continue;
-    if(unit.legendaryBolts){
-      for(const bolt of unit.legendaryBolts)bolt.frames--;
-      unit.legendaryBolts=unit.legendaryBolts.filter(bolt=>bolt.frames>0);
-    }
-    if(unit.titanQuakeFrames>0)unit.titanQuakeFrames--;
-    if(unit.id==='legendary-phoenix'){
-      unit.phoenixRegenTimer=(unit.phoenixRegenTimer||0)+1;
-      unit.hp=Math.min(unit.maxHp,unit.hp+3);
-      if(unit.phoenixRegenTimer>=75){
-        unit.phoenixRegenTimer=0;
-        unit.hp=Math.min(unit.maxHp,unit.hp+900);
-        legendaryDamageArea(unit,unit.x,unit.y,145,700,'#fb923c');
-        spawnParticles(unit.x,unit.y,'#fb923c',24,8,30);
-      }
-    }
+  stepBeforeLegendary();if(!running)return;
+  for(const unit of units){if(unit.hp<=0)continue;if(unit.legendaryBolts){for(const bolt of unit.legendaryBolts)bolt.frames--;unit.legendaryBolts=unit.legendaryBolts.filter(bolt=>bolt.frames>0);}if(unit.titanQuakeFrames>0)unit.titanQuakeFrames--;
+    if(unit.id==='legendary-phoenix'){unit.phoenixRegenTimer=(unit.phoenixRegenTimer||0)+1;unit.hp=Math.min(unit.maxHp,unit.hp+3);if(unit.phoenixRegenTimer>=75){unit.phoenixRegenTimer=0;unit.hp=Math.min(unit.maxHp,unit.hp+900);legendaryDamageArea(unit,unit.x,unit.y,145,700,'#fb923c');spawnParticles(unit.x,unit.y,'#fb923c',24,8,30);}}
   }
 };
 const renderBeforeLegendary=render;
-render=function(){
-  renderBeforeLegendary();
-  for(const unit of units){
-    if(unit.hp<=0)continue;
-    if(unit.id==='legendary-phoenix'){
-      ctx.save();ctx.globalAlpha=.22;ctx.beginPath();ctx.arc(unit.x,unit.y,unit.size+20+Math.sin((animTick||0)*.12)*5,0,Math.PI*2);
-      ctx.fillStyle='#fb923c';ctx.shadowColor='#f97316';ctx.shadowBlur=24;ctx.fill();ctx.restore();
-    }
-    if(unit.id==='legendary-titan'&&unit.titanQuakeFrames>0){
-      ctx.save();ctx.globalAlpha=unit.titanQuakeFrames/18;ctx.beginPath();ctx.arc(unit.titanQuakeX,unit.titanQuakeY,155-unit.titanQuakeFrames*4,0,Math.PI*2);
-      ctx.strokeStyle='#d6d3d1';ctx.lineWidth=7;ctx.shadowColor='#78716c';ctx.shadowBlur=16;ctx.stroke();ctx.restore();
-    }
-    if(unit.id==='legendary-zeus'&&unit.legendaryBolts){
-      for(const bolt of unit.legendaryBolts){
-        ctx.save();ctx.globalAlpha=Math.min(1,bolt.frames/4+.2);ctx.lineCap='round';
-        for(const segment of bolt.segments){
-          const dx=segment.x2-segment.x1,dy=segment.y2-segment.y1,length=Math.max(1,Math.hypot(dx,dy));
-          const midX=(segment.x1+segment.x2)/2-dy/length*11,midY=(segment.y1+segment.y2)/2+dx/length*11;
-          ctx.beginPath();ctx.moveTo(segment.x1,segment.y1);ctx.lineTo(midX,midY);ctx.lineTo(segment.x2,segment.y2);
-          ctx.strokeStyle='#22d3ee';ctx.lineWidth=9;ctx.shadowColor='#67e8f9';ctx.shadowBlur=20;ctx.stroke();
-          ctx.beginPath();ctx.moveTo(segment.x1,segment.y1);ctx.lineTo(midX,midY);ctx.lineTo(segment.x2,segment.y2);
-          ctx.strokeStyle='#ecfeff';ctx.lineWidth=3;ctx.shadowBlur=8;ctx.stroke();
-        }
-        ctx.restore();
-      }
-    }
+render=function(){renderBeforeLegendary();for(const unit of units){if(unit.hp<=0)continue;
+  if(unit.id==='legendary-phoenix'){ctx.save();ctx.globalAlpha=.22;ctx.beginPath();ctx.arc(unit.x,unit.y,unit.size+20+Math.sin((animTick||0)*.12)*5,0,Math.PI*2);ctx.fillStyle='#fb923c';ctx.shadowColor='#f97316';ctx.shadowBlur=24;ctx.fill();ctx.restore();}
+  if(unit.id==='legendary-titan'&&unit.titanQuakeFrames>0){ctx.save();ctx.globalAlpha=unit.titanQuakeFrames/18;ctx.beginPath();ctx.arc(unit.titanQuakeX,unit.titanQuakeY,155-unit.titanQuakeFrames*4,0,Math.PI*2);ctx.strokeStyle='#d6d3d1';ctx.lineWidth=7;ctx.shadowColor='#78716c';ctx.shadowBlur=16;ctx.stroke();ctx.restore();}
+  if(unit.id==='legendary-zeus'&&unit.legendaryBolts)for(const bolt of unit.legendaryBolts){ctx.save();ctx.globalAlpha=Math.min(1,bolt.frames/4+.2);ctx.lineCap='round';for(const s of bolt.segments){const dx=s.x2-s.x1,dy=s.y2-s.y1,l=Math.max(1,Math.hypot(dx,dy)),mx=(s.x1+s.x2)/2-dy/l*11,my=(s.y1+s.y2)/2+dx/l*11;ctx.beginPath();ctx.moveTo(s.x1,s.y1);ctx.lineTo(mx,my);ctx.lineTo(s.x2,s.y2);ctx.strokeStyle='#22d3ee';ctx.lineWidth=9;ctx.shadowColor='#67e8f9';ctx.shadowBlur=20;ctx.stroke();ctx.beginPath();ctx.moveTo(s.x1,s.y1);ctx.lineTo(mx,my);ctx.lineTo(s.x2,s.y2);ctx.strokeStyle='#ecfeff';ctx.lineWidth=3;ctx.shadowBlur=8;ctx.stroke();}ctx.restore();}
+}};
+// Reliable Canada Mantra melee: keep him in range and run his sword swing on its own cooldown.
+const canadaReliableTemplate=Object.values(CATALOG).flat().find(unit=>unit.id==='canada-mantra');
+if(canadaReliableTemplate){canadaReliableTemplate.range=1;canadaReliableTemplate.speed=6.5;}
+const attackBeforeCanadaReliable=attack;
+attack=function(unit,target){if(unit.id==='canada-mantra'){unit.canadaSwordAngle=Math.atan2(target.y-unit.y,target.x-unit.x);unit.canadaSwordFrames=12;unit.canadaSwordHit=new Set();return;}return attackBeforeCanadaReliable(unit,target);};
+const stepBeforeCanadaReliable=step;
+step=function(){
+  stepBeforeCanadaReliable();if(!running)return;
+  for(const unit of units){if(unit.id!=='canada-mantra'||unit.hp<=0)continue;unit.canadaSlashFrames=0;if(unit.canadaSwordFrames>0)unit.canadaSwordFrames--;
+    if(unit.paralyzed>0)continue;
+    const target=nearest(units,unit.x,unit.y,other=>other.team!==unit.team&&other.hp>0);if(!target)continue;
+    let dx=target.x-unit.x,dy=target.y-unit.y,distance=Math.max(1,Math.hypot(dx,dy));unit.facing=dx>=0?1:-1;
+    const desired=Math.max(30,(unit.size||20)+(target.size||20)+8);
+    if(distance>desired){const move=Math.min(8.5,distance-desired);unit.x=Math.max(unit.size+8,Math.min(W-unit.size-8,unit.x+dx/distance*move));unit.y=Math.max(unit.size+8,Math.min(H-unit.size-8,unit.y+dy/distance*move));}
+    unit.canadaMeleeCooldown=(unit.canadaMeleeCooldown||0)-1;
+    if(unit.canadaMeleeCooldown<=0&&distance<=desired+120){unit.canadaMeleeCooldown=24;unit.canadaSwordAngle=Math.atan2(dy,dx);unit.canadaSwordFrames=12;unit.canadaSwordHit=new Set();target.hp=Math.max(0,target.hp-unit.dmg);target.paralyzed=Math.max(target.paralyzed||0,60);spawnParticles(target.x,target.y,'#ef4444',14,6,22);}
   }
 };
 `;
     html=html.slice(0,insertion)+canadaSwordUpdate+legendaryEnhancement+html.slice(insertion);
     document.open();document.write(html);document.close();
-  }catch(error){
-    document.getElementById('load-status').hidden=true;
-    document.getElementById('load-error').hidden=false;
-    console.error(error);
-  }
+  }catch(error){document.getElementById('load-status').hidden=true;document.getElementById('load-error').hidden=false;console.error(error);}
 })();
 </script>
 </body>
