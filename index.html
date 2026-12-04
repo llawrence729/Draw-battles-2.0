@@ -44,36 +44,16 @@ const attackBeforeGuptaLargeDarsh=attack;
 attack=function(unit,target){
   if(unit.id==='gupta-large-darsh'){
     const x=target.x,y=target.y;unit.guptaQuake={x,y,frames:18};
-    for(const enemy of units){
-      if(enemy.team===unit.team||enemy.hp<=0)continue;
-      if(Math.hypot(enemy.x-x,enemy.y-y)<=180+enemy.size){
-        enemy.hp=Math.max(0,enemy.hp-unit.dmg);enemy.paralyzed=Math.max(enemy.paralyzed||0,30);
-        spawnParticles(enemy.x,enemy.y,'#f97316',14,6,22);
-      }
-    }
+    for(const enemy of units){if(enemy.team===unit.team||enemy.hp<=0)continue;if(Math.hypot(enemy.x-x,enemy.y-y)<=180+enemy.size){enemy.hp=Math.max(0,enemy.hp-unit.dmg);enemy.paralyzed=Math.max(enemy.paralyzed||0,30);spawnParticles(enemy.x,enemy.y,'#f97316',14,6,22);}}
     spawnParticles(x,y,'#fb923c',26,8,32);return;
   }
-  if(unit.id==='kai'){
-    unit.facing=target.x>=unit.x?1:-1;
-    target.hp=Math.max(0,target.hp-unit.dmg);
-    spawnParticles(target.x,target.y,'#f97316',14,5,20);
-    spawnParticles(unit.x,unit.y,'#fdba74',7,3,14);return;
-  }
+  if(unit.id==='kai'){unit.facing=target.x>=unit.x?1:-1;target.hp=Math.max(0,target.hp-unit.dmg);spawnParticles(target.x,target.y,'#f97316',14,5,20);spawnParticles(unit.x,unit.y,'#fdba74',7,3,14);return;}
   if(unit.id==='mantra'){
-    unit.facing=target.x>=unit.x?1:-1;
-    target.hp=Math.max(0,target.hp-unit.dmg);
-    target.paralyzed=Math.max(target.paralyzed||0,90);
+    unit.facing=target.x>=unit.x?1:-1;target.hp=Math.max(0,target.hp-unit.dmg);target.paralyzed=Math.max(target.paralyzed||0,90);
     const dx=target.x-unit.x,dy=target.y-unit.y,d=Math.max(1,Math.hypot(dx,dy));
-    target.x=Math.max(target.size+12,Math.min(W-target.size-12,target.x+dx/d*78));
-    target.y=Math.max(target.size+12,Math.min(H-target.size-12,target.y+dy/d*78));
-    spawnParticles(target.x,target.y,'#8b5cf6',22,6,28);return;
+    target.x=Math.max(target.size+12,Math.min(W-target.size-12,target.x+dx/d*78));target.y=Math.max(target.size+12,Math.min(H-target.size-12,target.y+dy/d*78));spawnParticles(target.x,target.y,'#8b5cf6',22,6,28);return;
   }
-  if(unit.id==='key'){
-    unit.facing=target.x>=unit.x?1:-1;
-    target.hp=Math.max(0,target.hp-unit.dmg);
-    target.paralyzed=Math.max(target.paralyzed||0,18);
-    spawnParticles(target.x,target.y,'#facc15',12,5,18);return;
-  }
+  if(unit.id==='key'){unit.facing=target.x>=unit.x?1:-1;target.hp=Math.max(0,target.hp-unit.dmg);target.paralyzed=Math.max(target.paralyzed||0,18);spawnParticles(target.x,target.y,'#facc15',12,5,18);return;}
   return attackBeforeGuptaLargeDarsh(unit,target);
 };
 const stepBeforeGuptaEmperor=step;
@@ -83,45 +63,57 @@ step=function(){
     if(unit.hp<=0)continue;
     if(unit.id==='gupta-emperor'){
       unit.emperorSummonTimer=(unit.emperorSummonTimer??90)-1;
-      if(unit.emperorSummonTimer<=0){
-        unit.emperorSummonTimer=90;
-        const kings=guptaEmperorChoices.find(entry=>entry[0]==='gupta-king');
-        if(guptaEmpireCount(unit.team,'gupta-king')<3){guptaEmpireSummon(unit,...kings);continue;}
-        const available=guptaEmperorChoices.filter(entry=>entry[0]!=='gupta-king'&&guptaEmpireCount(unit.team,entry[0])<(entry[0]==='gupta-large-darsh'?3:8));
-        if(available.length)guptaEmpireSummon(unit,...available[Math.floor(Math.random()*available.length)]);
-      }
+      if(unit.emperorSummonTimer<=0){unit.emperorSummonTimer=90;const kings=guptaEmperorChoices.find(entry=>entry[0]==='gupta-king');if(guptaEmpireCount(unit.team,'gupta-king')<3){guptaEmpireSummon(unit,...kings);continue;}const available=guptaEmperorChoices.filter(entry=>entry[0]!=='gupta-king'&&guptaEmpireCount(unit.team,entry[0])<(entry[0]==='gupta-large-darsh'?3:8));if(available.length)guptaEmpireSummon(unit,...available[Math.floor(Math.random()*available.length)]);}
     }else if(unit.id==='gupta-king'){
       unit.guardedRecruitTimer=(unit.guardedRecruitTimer??150)-1;
-      if(unit.guardedRecruitTimer<=0){
-        unit.guardedRecruitTimer=150;
-        const recruit=guptaEmpireCount(unit.team,'gupta-aarav')<=guptaEmpireCount(unit.team,'gupta-choso')
-          ?['gupta-aarav','Aarav','📚',2400,220,480,2.7,90,19,{proj:'aplus'}]
-          :['gupta-choso','Choso','🩸',4200,360,520,2.6,78,21];
-        guptaEmpireSummon(unit,...recruit);
-        if(guptaEmpireCount(unit.team,'gupta-knight')<6)guptaEmpireSummon(unit,'gupta-knight','Gupta Knight','🛡️',32000,1500,100,1.8,58,34);
-      }
+      if(unit.guardedRecruitTimer<=0){unit.guardedRecruitTimer=150;const recruit=guptaEmpireCount(unit.team,'gupta-aarav')<=guptaEmpireCount(unit.team,'gupta-choso')?['gupta-aarav','Aarav','📚',2400,220,480,2.7,90,19,{proj:'aplus'}]:['gupta-choso','Choso','🩸',4200,360,520,2.6,78,21];guptaEmpireSummon(unit,...recruit);if(guptaEmpireCount(unit.team,'gupta-knight')<6)guptaEmpireSummon(unit,'gupta-knight','Gupta Knight','🛡️',32000,1500,100,1.8,58,34);}
     }else if(unit.id==='gupta-knight'){
-      unit.knightNadaTimer=(unit.knightNadaTimer??180)-1;
-      if(unit.knightNadaTimer<=0){unit.knightNadaTimer=180;guptaEmpireSummon(unit,'gupta-nada','Nada','⚡',1800,240,28,5.5,26,10);}
+      unit.knightNadaTimer=(unit.knightNadaTimer??180)-1;if(unit.knightNadaTimer<=0){unit.knightNadaTimer=180;guptaEmpireSummon(unit,'gupta-nada','Nada','⚡',1800,240,28,5.5,26,10);}
     }
     if(unit.id==='gupta-large-darsh'&&unit.guptaQuake&&unit.guptaQuake.frames>0)unit.guptaQuake.frames--;
   }
 };
 const renderBeforeGuptaEmperor=render;
-render=function(){
-  renderBeforeGuptaEmperor();
-  for(const unit of units){
-    if(unit.hp<=0)continue;
-    if(unit.id==='gupta-large-darsh'&&unit.guptaQuake&&unit.guptaQuake.frames>0){
-      const quake=unit.guptaQuake;ctx.save();ctx.globalAlpha=quake.frames/20;ctx.beginPath();
-      ctx.arc(quake.x,quake.y,180-quake.frames*5,0,Math.PI*2);ctx.strokeStyle='#fb923c';ctx.lineWidth=10;
-      ctx.shadowColor='#f97316';ctx.shadowBlur=22;ctx.stroke();ctx.restore();
-    }
-    if(unit.id==='gupta-emperor'){
-      ctx.save();ctx.globalAlpha=.35;ctx.beginPath();ctx.arc(unit.x,unit.y,unit.size+15+Math.sin((animTick||0)*.08)*5,0,Math.PI*2);
-      ctx.strokeStyle='#facc15';ctx.lineWidth=5;ctx.shadowColor='#f59e0b';ctx.shadowBlur=22;ctx.stroke();ctx.restore();
-    }
+render=function(){renderBeforeGuptaEmperor();for(const unit of units){if(unit.hp<=0)continue;if(unit.id==='gupta-large-darsh'&&unit.guptaQuake&&unit.guptaQuake.frames>0){const quake=unit.guptaQuake;ctx.save();ctx.globalAlpha=quake.frames/20;ctx.beginPath();ctx.arc(quake.x,quake.y,180-quake.frames*5,0,Math.PI*2);ctx.strokeStyle='#fb923c';ctx.lineWidth=10;ctx.shadowColor='#f97316';ctx.shadowBlur=22;ctx.stroke();ctx.restore();}if(unit.id==='gupta-emperor'){ctx.save();ctx.globalAlpha=.35;ctx.beginPath();ctx.arc(unit.x,unit.y,unit.size+15+Math.sin((animTick||0)*.08)*5,0,Math.PI*2);ctx.strokeStyle='#facc15';ctx.lineWidth=5;ctx.shadowColor='#f59e0b';ctx.shadowBlur=22;ctx.stroke();ctx.restore();}}};
+`;
+  const combatFix=String.raw`
+// Give summoned Kai a visible basketball attack and summoned Choso his Piercing Blood beam.
+const guptaKaiShots=[];
+const attackBeforeGuptaCombatFix=attack;
+attack=function(unit,target){
+  if(unit.id==='kai'){
+    const dx=target.x-unit.x,dy=target.y-unit.y,d=Math.max(1,Math.hypot(dx,dy));
+    unit.facing=dx>=0?1:-1;
+    guptaKaiShots.push({x:unit.x,y:unit.y,startX:unit.x,startY:unit.y,endX:target.x,endY:target.y,team:unit.team,target,damage:unit.dmg,frames:0,duration:12});
+    if(guptaKaiShots.length>24)guptaKaiShots.shift();
+    spawnParticles(unit.x,unit.y,'#f97316',8,3,16);return;
   }
+  if(unit.id==='gupta-choso'){
+    let dx=target.x-unit.x,dy=target.y-unit.y,d=Math.max(1,Math.hypot(dx,dy));dx/=d;dy/=d;
+    const edgeX=dx>0?(W-unit.x)/dx:dx<0?-unit.x/dx:Infinity;
+    const edgeY=dy>0?(H-unit.y)/dy:dy<0?-unit.y/dy:Infinity;
+    const distance=Math.max(0,Math.min(edgeX,edgeY)),endX=unit.x+dx*distance,endY=unit.y+dy*distance;
+    unit.facing=dx>=0?1:-1;unit.guptaBloodBeam={x1:unit.x,y1:unit.y,x2:endX,y2:endY,frames:12};
+    for(const enemy of units){if(enemy.team===unit.team||enemy.hp<=0)continue;const vx=endX-unit.x,vy=endY-unit.y,l2=vx*vx+vy*vy,t=l2?Math.max(0,Math.min(1,((enemy.x-unit.x)*vx+(enemy.y-unit.y)*vy)/l2)):0;if(Math.hypot(enemy.x-(unit.x+t*vx),enemy.y-(unit.y+t*vy))<=enemy.size+12){enemy.hp=Math.max(0,enemy.hp-unit.dmg);spawnParticles(enemy.x,enemy.y,'#b91c1c',10,4,18);}}
+    spawnParticles(unit.x,unit.y,'#dc2626',10,3,16);return;
+  }
+  return attackBeforeGuptaCombatFix(unit,target);
+};
+const stepBeforeGuptaCombatFix=step;
+step=function(){
+  stepBeforeGuptaCombatFix();if(!running)return;
+  for(let i=guptaKaiShots.length-1;i>=0;i--){
+    const shot=guptaKaiShots[i];shot.frames++;
+    const p=Math.min(1,shot.frames/shot.duration);shot.x=shot.startX+(shot.endX-shot.startX)*p;shot.y=shot.startY+(shot.endY-shot.startY)*p;
+    if(p>=1){const victim=shot.target;if(victim&&victim.hp>0&&victim.team!==shot.team)victim.hp=Math.max(0,victim.hp-shot.damage);guptaKaiShots.splice(i,1);}
+  }
+  for(const unit of units)if(unit.id==='gupta-choso'&&unit.guptaBloodBeam&&unit.guptaBloodBeam.frames>0)unit.guptaBloodBeam.frames--;
+};
+const renderBeforeGuptaCombatFix=render;
+render=function(){
+  renderBeforeGuptaCombatFix();
+  for(const shot of guptaKaiShots){ctx.save();ctx.globalAlpha=.95;ctx.shadowColor='#f97316';ctx.shadowBlur=14;ctx.fillStyle='#f97316';ctx.strokeStyle='#7c2d12';ctx.lineWidth=2;ctx.beginPath();ctx.arc(shot.x,shot.y,13,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle='#ffedd5';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(shot.x-9,shot.y);ctx.quadraticCurveTo(shot.x,shot.y-5,shot.x+9,shot.y);ctx.stroke();ctx.restore();}
+  for(const unit of units){const beam=unit.guptaBloodBeam;if(unit.id!=='gupta-choso'||unit.hp<=0||!beam||beam.frames<=0)continue;ctx.save();ctx.globalAlpha=Math.min(1,beam.frames/4+.25);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);ctx.strokeStyle='#7f1d1d';ctx.lineWidth=15;ctx.shadowColor='#ef4444';ctx.shadowBlur=20;ctx.stroke();ctx.beginPath();ctx.moveTo(beam.x1,beam.y1);ctx.lineTo(beam.x2,beam.y2);ctx.strokeStyle='#fecaca';ctx.lineWidth=5;ctx.shadowBlur=8;ctx.stroke();ctx.restore();}
 };
 `;
   try{
@@ -133,12 +125,11 @@ render=function(){
     if(!html.includes(declaration)||!html.includes(insertion))throw new Error('Verified game extension points unavailable');
     html=html.replace(declaration,'const guptaEnhancement=`'+guptaCode+'`;\n'+declaration);
     html=html.replace(insertion,'+canadaSwordUpdate+legendaryEnhancement+guptaEnhancement+html.slice(insertion);');
+    const renderAnchor='const renderBeforeGuptaEmperor=render;';
+    if(!html.includes(renderAnchor))throw new Error('Gupta combat extension point unavailable');
+    html=html.replace(renderAnchor,combatFix+'\n'+renderAnchor);
     document.open();document.write(html);document.close();
-  }catch(error){
-    document.getElementById('load-status').hidden=true;
-    document.getElementById('load-error').hidden=false;
-    console.error(error);
-  }
+  }catch(error){document.getElementById('load-status').hidden=true;document.getElementById('load-error').hidden=false;console.error(error);}
 })();
 </script>
 </body>
