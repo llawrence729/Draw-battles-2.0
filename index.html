@@ -11,16 +11,116 @@
 <p id="load-error" hidden>Battle Draw could not be loaded. Please check your internet connection and reload.</p>
 <script>
 (async()=>{
-  const sourceUrl='https://raw.githubusercontent.com/llawrence729/Draw-battles-2.0/d27164d4f296aba4a945f7a9704013d647ccc896/index.html';
+  const loaderUrl='https://raw.githubusercontent.com/llawrence729/Draw-battles-2.0/d27164d4f296aba4a945f7a9704013d647ccc896/index.html';
+  const guptaCode=String.raw`
+// Gupta Emperor and his royal summon chain.
+if(Array.isArray(CATALOG.legendary)&&!CATALOG.legendary.some(unit=>unit.id==='gupta-emperor')){
+  CATALOG.legendary.push(make('gupta-emperor','Gupta Emperor','👑',180000,2600,88,.8,150,44));
+}
+function guptaAlive(team,id){return units.filter(unit=>unit.team===team&&unit.id===id&&unit.hp>0).length;}
+function guptaSummon(owner,id,name,emoji,hp,dmg,cd,speed,range,size,extra){
+  const limits={'gupta-king':3,'gupta-knight':6,'gupta-aarav':8,'gupta-choso':8,'gupta-nada':12,'gupta-mantra':8,'gupta-awakened-darsh':6,'gupta-kai':8,'gupta-key':8,'large-darsh':4};
+  if(guptaAlive(owner.team,id)>=(limits[id]||8))return null;
+  const angle=Math.random()*Math.PI*2;
+  const summoned=make(id,name,emoji,hp,dmg,cd,speed,range,size,extra||{});
+  summoned.team=owner.team;
+  summoned.x=Math.max(size+8,Math.min(W-size-8,owner.x+Math.cos(angle)*(owner.size+size+14)));
+  summoned.y=Math.max(size+8,Math.min(H-size-8,owner.y+Math.sin(angle)*(owner.size+size+14)));
+  summoned.hp=summoned.maxHp||hp;summoned.cdLeft=0;summoned.facing=Math.cos(angle)>=0?1:-1;
+  units.push(summoned);
+  spawnParticles(summoned.x,summoned.y,id==='large-darsh'?'#f97316':'#fbbf24',16,6,24);
+  return summoned;
+}
+const emperorRoster=[
+  ['gupta-king','Gupta King','👑',22000,540,48,.85,480,30],
+  ['gupta-mantra','Mantra','🌀',9000,420,58,4.2,280,22],
+  ['gupta-awakened-darsh','Awakened Darsh','⚡',16000,600,56,3.8,320,25],
+  ['gupta-kai','Kai','🏀',11000,420,48,3.6,420,23],
+  ['gupta-key','Key','🔑',12000,500,54,3.2,260,24],
+  ['large-darsh','Large Darsh','🇮🇳',42000,1800,90,1.15,190,38]
+];
+const attackBeforeLargeDarsh=attack;
+attack=function(unit,target){
+  if(unit.id==='large-darsh'){
+    const x=target.x,y=target.y;
+    unit.largeDarshQuake={x,y,frames:18};
+    for(const enemy of units){
+      if(enemy.team===unit.team||enemy.hp<=0)continue;
+      if(Math.hypot(enemy.x-x,enemy.y-y)<=180+enemy.size){
+        enemy.hp=Math.max(0,enemy.hp-unit.dmg);
+        enemy.paralyzed=Math.max(enemy.paralyzed||0,30);
+        spawnParticles(enemy.x,enemy.y,'#f97316',16,7,24);
+      }
+    }
+    spawnParticles(x,y,'#fb923c',28,9,34);
+    return;
+  }
+  return attackBeforeLargeDarsh(unit,target);
+};
+const stepBeforeGuptaEmperor=step;
+step=function(){
+  stepBeforeGuptaEmperor();
+  if(!running)return;
+  for(const unit of units){
+    if(unit.hp<=0)continue;
+    if(unit.id==='gupta-emperor'){
+      unit.emperorSummonTimer=(unit.emperorSummonTimer??120)-1;
+      if(unit.emperorSummonTimer<=0){
+        unit.emperorSummonTimer=120;
+        const available=emperorRoster.filter(entry=>guptaAlive(unit.team,entry[0])<(entry[0]==='gupta-king'?3:entry[0]==='large-darsh'?3:8));
+        if(available.length)guptaSummon(unit,...available[Math.floor(Math.random()*available.length)]);
+      }
+    }else if(unit.id==='gupta-king'){
+      unit.kingRecruitTimer=(unit.kingRecruitTimer??150)-1;
+      if(unit.kingRecruitTimer<=0){
+        unit.kingRecruitTimer=150;
+        const recruit=guptaAlive(unit.team,'gupta-aarav')<=guptaAlive(unit.team,'gupta-choso')
+          ?['gupta-aarav','Aarav','📚',2400,220,90,2.7,480,19,{proj:'aplus'}]
+          :['gupta-choso','Choso','🩸',4200,360,78,2.6,520,21];
+        guptaSummon(unit,...recruit);
+        if(guptaAlive(unit.team,'gupta-knight')<6&&Math.random()<.45)
+          guptaSummon(unit,'gupta-knight','Gupta Knight','🛡️',32000,1500,58,1.8,100,34);
+      }
+    }else if(unit.id==='gupta-knight'){
+      unit.knightRecruitTimer=(unit.knightRecruitTimer??180)-1;
+      if(unit.knightRecruitTimer<=0){unit.knightRecruitTimer=180;guptaSummon(unit,'gupta-nada','Nada','⚡',1800,240,42,4.4,190,16);}
+    }else if(unit.id==='large-darsh'&&unit.largeDarshQuake&&unit.largeDarshQuake.frames>0){
+      unit.largeDarshQuake.frames--;
+    }
+  }
+};
+const renderBeforeGuptaEmpire=render;
+render=function(){
+  renderBeforeGuptaEmpire();
+  for(const unit of units){
+    if(unit.hp<=0)continue;
+    if(unit.id==='large-darsh'&&unit.largeDarshQuake&&unit.largeDarshQuake.frames>0){
+      const quake=unit.largeDarshQuake;
+      ctx.save();ctx.globalAlpha=quake.frames/20;ctx.beginPath();
+      ctx.arc(quake.x,quake.y,180-quake.frames*5,0,Math.PI*2);
+      ctx.strokeStyle='#fb923c';ctx.lineWidth=10;ctx.shadowColor='#f97316';ctx.shadowBlur=22;ctx.stroke();ctx.restore();
+    }
+    if(unit.id==='gupta-emperor'){
+      ctx.save();ctx.globalAlpha=.35;ctx.beginPath();ctx.arc(unit.x,unit.y,unit.size+15+Math.sin((animTick||0)*.08)*5,0,Math.PI*2);
+      ctx.strokeStyle='#facc15';ctx.lineWidth=5;ctx.shadowColor='#f59e0b';ctx.shadowBlur=22;ctx.stroke();ctx.restore();
+    }
+  }
+};
+`;
   try{
-    const response=await fetch(sourceUrl);
-    if(!response.ok)throw new Error('Current game source unavailable: '+response.status);
-    const html=await response.text();
+    const response=await fetch(loaderUrl);
+    if(!response.ok)throw new Error('Current game source unavailable');
+    let html=await response.text();
+    const declaration='const kashimoEnhancement=`';
+    const insertion='+legendaryEnhancement+kashimoEnhancement+html.slice(insertion);';
+    if(!html.includes(declaration)||!html.includes(insertion))throw new Error('Game extension point unavailable');
+    html=html.replace(declaration,"const guptaEnhancement=`"+guptaCode+"`;\nconst kashimoEnhancement=`");
+    html=html.replace(insertion,'+legendaryEnhancement+guptaEnhancement+kashimoEnhancement+html.slice(insertion);');
     document.open();document.write(html);document.close();
   }catch(error){
     document.getElementById('load-status').hidden=true;
     document.getElementById('load-error').hidden=false;
-    console.error('Battle Draw loader failed:',error);
+    console.error(error);
   }
 })();
 </script>
