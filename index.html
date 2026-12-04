@@ -18,57 +18,73 @@ if(Array.isArray(CATALOG.legendary)&&!CATALOG.legendary.some(unit=>unit.id==='gu
   CATALOG.legendary.push(make('gupta-emperor','Gupta Emperor','👑',180000,2600,88,.8,150,44));
 }
 function guptaEmpireCount(team,id){return units.filter(unit=>unit.team===team&&unit.id===id&&unit.hp>0).length;}
-function guptaEmpireSummon(owner,id,name,emoji,hp,dmg,cd,speed,range,size,options){
+function guptaEmpireSummon(owner,id,name,emoji,hp,dmg,range,speed,cd,size,options){
   if(units.length>=100)return null;
-  const caps={'gupta-king':3,'gupta-knight':6,'gupta-aarav':8,'gupta-choso':8,'gupta-nada':12,'gupta-mantra':8,'awakened-darsh':6,'kai':8,'key':8,'gupta-large-darsh':3};
+  const caps={'gupta-king':3,'gupta-knight':6,'gupta-aarav':8,'gupta-choso':8,'gupta-nada':12,'mantra':8,'awakened-darsh':6,'kai':8,'key':8,'gupta-large-darsh':3};
   if(guptaEmpireCount(owner.team,id)>=(caps[id]||8))return null;
   const angle=Math.random()*Math.PI*2;
-  // make() takes range before speed and cooldown; keep summoned units' attack timer initialized too.
   const summoned=make(id,name,emoji,hp,dmg,range,speed,cd,size,options||{});
   summoned.team=owner.team;
   summoned.x=Math.max(size+8,Math.min(W-size-8,owner.x+Math.cos(angle)*(owner.size+size+14)));
   summoned.y=Math.max(size+8,Math.min(H-size-8,owner.y+Math.sin(angle)*(owner.size+size+14)));
-  summoned.hp=summoned.maxHp||hp;
-  summoned.cooldown=0;
-  summoned.facing=Math.cos(angle)>=0?1:-1;
+  summoned.hp=summoned.maxHp||hp;summoned.cooldown=0;summoned.facing=Math.cos(angle)>=0?1:-1;
   units.push(summoned);
   spawnParticles(summoned.x,summoned.y,id==='gupta-large-darsh'?'#f97316':'#fbbf24',14,5,22);
   return summoned;
 }
 const guptaEmperorChoices=[
   ['gupta-king','Gupta King','👑',22000,540,480,.85,48,30],
-  ['gupta-mantra','Mantra','🌀',9000,420,280,4.2,58,22],
+  ['mantra','Mantra','🌀',9000,420,58,6,26,15],
   ['awakened-darsh','Awakened Darsh','⚡',16000,600,320,3.8,56,25],
-  ['kai','Kai','🏀',11000,420,420,3.6,48,23,{proj:'basketball'}],
-  ['key','Key','🔑',12000,500,260,3.2,54,24],
+  ['kai','Kai','🏀',1800,120,9999,1,48,16,{proj:'basketball'}],
+  ['key','Key','🔑',4200,680,80,20,4,24],
   ['gupta-large-darsh','Large Darsh','🇮🇳',42000,1800,190,1.15,90,38]
 ];
 const attackBeforeGuptaLargeDarsh=attack;
 attack=function(unit,target){
-  if(unit.id!=='gupta-large-darsh')return attackBeforeGuptaLargeDarsh(unit,target);
-  const x=target.x,y=target.y;
-  unit.guptaQuake={x,y,frames:18};
-  for(const enemy of units){
-    if(enemy.team===unit.team||enemy.hp<=0)continue;
-    if(Math.hypot(enemy.x-x,enemy.y-y)<=180+enemy.size){
-      enemy.hp=Math.max(0,enemy.hp-unit.dmg);
-      enemy.paralyzed=Math.max(enemy.paralyzed||0,30);
-      spawnParticles(enemy.x,enemy.y,'#f97316',14,6,22);
+  if(unit.id==='gupta-large-darsh'){
+    const x=target.x,y=target.y;unit.guptaQuake={x,y,frames:18};
+    for(const enemy of units){
+      if(enemy.team===unit.team||enemy.hp<=0)continue;
+      if(Math.hypot(enemy.x-x,enemy.y-y)<=180+enemy.size){
+        enemy.hp=Math.max(0,enemy.hp-unit.dmg);enemy.paralyzed=Math.max(enemy.paralyzed||0,30);
+        spawnParticles(enemy.x,enemy.y,'#f97316',14,6,22);
+      }
     }
+    spawnParticles(x,y,'#fb923c',26,8,32);return;
   }
-  spawnParticles(x,y,'#fb923c',26,8,32);
+  if(unit.id==='kai'){
+    unit.facing=target.x>=unit.x?1:-1;
+    target.hp=Math.max(0,target.hp-unit.dmg);
+    spawnParticles(target.x,target.y,'#f97316',14,5,20);
+    spawnParticles(unit.x,unit.y,'#fdba74',7,3,14);return;
+  }
+  if(unit.id==='mantra'){
+    unit.facing=target.x>=unit.x?1:-1;
+    target.hp=Math.max(0,target.hp-unit.dmg);
+    target.paralyzed=Math.max(target.paralyzed||0,90);
+    const dx=target.x-unit.x,dy=target.y-unit.y,d=Math.max(1,Math.hypot(dx,dy));
+    target.x=Math.max(target.size+12,Math.min(W-target.size-12,target.x+dx/d*78));
+    target.y=Math.max(target.size+12,Math.min(H-target.size-12,target.y+dy/d*78));
+    spawnParticles(target.x,target.y,'#8b5cf6',22,6,28);return;
+  }
+  if(unit.id==='key'){
+    unit.facing=target.x>=unit.x?1:-1;
+    target.hp=Math.max(0,target.hp-unit.dmg);
+    target.paralyzed=Math.max(target.paralyzed||0,18);
+    spawnParticles(target.x,target.y,'#facc15',12,5,18);return;
+  }
+  return attackBeforeGuptaLargeDarsh(unit,target);
 };
 const stepBeforeGuptaEmperor=step;
 step=function(){
-  stepBeforeGuptaEmperor();
-  if(!running)return;
+  stepBeforeGuptaEmperor();if(!running)return;
   for(const unit of [...units]){
     if(unit.hp<=0)continue;
     if(unit.id==='gupta-emperor'){
       unit.emperorSummonTimer=(unit.emperorSummonTimer??90)-1;
       if(unit.emperorSummonTimer<=0){
         unit.emperorSummonTimer=90;
-        // Guarantee the requested royal guard first, then rotate through the rest of the roster.
         const kings=guptaEmperorChoices.find(entry=>entry[0]==='gupta-king');
         if(guptaEmpireCount(unit.team,'gupta-king')<3){guptaEmpireSummon(unit,...kings);continue;}
         const available=guptaEmperorChoices.filter(entry=>entry[0]!=='gupta-king'&&guptaEmpireCount(unit.team,entry[0])<(entry[0]==='gupta-large-darsh'?3:8));
@@ -82,15 +98,11 @@ step=function(){
           ?['gupta-aarav','Aarav','📚',2400,220,480,2.7,90,19,{proj:'aplus'}]
           :['gupta-choso','Choso','🩸',4200,360,520,2.6,78,21];
         guptaEmpireSummon(unit,...recruit);
-        if(guptaEmpireCount(unit.team,'gupta-knight')<6)
-          guptaEmpireSummon(unit,'gupta-knight','Gupta Knight','🛡️',32000,1500,100,1.8,58,34);
+        if(guptaEmpireCount(unit.team,'gupta-knight')<6)guptaEmpireSummon(unit,'gupta-knight','Gupta Knight','🛡️',32000,1500,100,1.8,58,34);
       }
     }else if(unit.id==='gupta-knight'){
       unit.knightNadaTimer=(unit.knightNadaTimer??180)-1;
-      if(unit.knightNadaTimer<=0){
-        unit.knightNadaTimer=180;
-        guptaEmpireSummon(unit,'gupta-nada','Nada','⚡',1800,240,190,4.4,42,16);
-      }
+      if(unit.knightNadaTimer<=0){unit.knightNadaTimer=180;guptaEmpireSummon(unit,'gupta-nada','Nada','⚡',1800,240,28,5.5,26,10);}
     }
     if(unit.id==='gupta-large-darsh'&&unit.guptaQuake&&unit.guptaQuake.frames>0)unit.guptaQuake.frames--;
   }
@@ -101,9 +113,9 @@ render=function(){
   for(const unit of units){
     if(unit.hp<=0)continue;
     if(unit.id==='gupta-large-darsh'&&unit.guptaQuake&&unit.guptaQuake.frames>0){
-      const quake=unit.guptaQuake;
-      ctx.save();ctx.globalAlpha=quake.frames/20;ctx.beginPath();ctx.arc(quake.x,quake.y,180-quake.frames*5,0,Math.PI*2);
-      ctx.strokeStyle='#fb923c';ctx.lineWidth=10;ctx.shadowColor='#f97316';ctx.shadowBlur=22;ctx.stroke();ctx.restore();
+      const quake=unit.guptaQuake;ctx.save();ctx.globalAlpha=quake.frames/20;ctx.beginPath();
+      ctx.arc(quake.x,quake.y,180-quake.frames*5,0,Math.PI*2);ctx.strokeStyle='#fb923c';ctx.lineWidth=10;
+      ctx.shadowColor='#f97316';ctx.shadowBlur=22;ctx.stroke();ctx.restore();
     }
     if(unit.id==='gupta-emperor'){
       ctx.save();ctx.globalAlpha=.35;ctx.beginPath();ctx.arc(unit.x,unit.y,unit.size+15+Math.sin((animTick||0)*.08)*5,0,Math.PI*2);
